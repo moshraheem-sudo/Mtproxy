@@ -9,9 +9,8 @@ class AppStrings {
       AppStrings._(lang == AppLanguage.arabic);
 
   String get appName => 'TeleProxy';
-  String get appSubtitle => isArabic
-      ? 'بروكسي تيليجرام ذكي ومستقر'
-      : 'Smart & Stable Telegram Proxy';
+  String get appSubtitle =>
+      isArabic ? 'بروكسي تيليجرام ذكي ومستقر' : 'Smart & Stable Telegram Proxy';
 
   // Navigation
   String get navConnect => isArabic ? 'الاتصال' : 'Connect';
@@ -42,7 +41,8 @@ class AppStrings {
       isArabic ? 'خوادم تعمل' : 'Working Servers';
   String get totalSavedCountLabel =>
       isArabic ? 'إجمالي المحفوظة' : 'Total Saved';
-  String get notSyncedYet => isArabic ? 'لم تتم المزامنة بعد' : 'Not synced yet';
+  String get notSyncedYet =>
+      isArabic ? 'لم تتم المزامنة بعد' : 'Not synced yet';
   String get autoSyncOnBadge =>
       isArabic ? 'المزامنة التلقائية: مفعلة' : 'Auto-Sync: ON';
   String get autoSyncOffBadge =>
@@ -70,8 +70,9 @@ class AppStrings {
 
   // Settings
   String get settingsHeader => isArabic ? 'الإعدادات' : 'Settings';
-  String get settingsSubtitle =>
-      isArabic ? 'تخصيص اللغة والمظهر والمزامنة' : 'Customize language, theme & sync';
+  String get settingsSubtitle => isArabic
+      ? 'تخصيص اللغة والمظهر والمزامنة'
+      : 'Customize language, theme & sync';
   String get languageSectionTitle => isArabic ? 'اللغة' : 'Language';
   String get themeSectionTitle => isArabic ? 'المظهر' : 'Theme';
   String get themeSystem => isArabic ? 'تلقائي' : 'Auto';
@@ -106,54 +107,64 @@ class AppStrings {
       isArabic ? 'فحص التحديثات' : 'Check for Updates';
   String get integrityOk =>
       isArabic ? 'توقيع التطبيق سليم' : 'App Signature Verified';
-  String get integrityWarn =>
-      isArabic ? 'تحذير: فشل التحقق من التوقيع' : 'Warning: Signature Check Failed';
+  String get integrityWarn => isArabic
+      ? 'تحذير: فشل التحقق من التوقيع'
+      : 'Warning: Signature Check Failed';
   String get copiedToClipboard =>
       isArabic ? 'تم النسخ إلى الحافظة' : 'Copied to clipboard';
 
   // QR Dialog
   String get qrDialogTitle =>
       isArabic ? 'رمز QR لنقطة الاتصال' : 'Endpoint QR Code';
-  String get shareQrImageBtn =>
-      isArabic ? 'مشاركة الصورة' : 'Share Image';
-  String get saveQrImageBtn =>
-      isArabic ? 'حفظ الصورة' : 'Save Image';
+  String get shareQrImageBtn => isArabic ? 'مشاركة الصورة' : 'Share Image';
+  String get saveQrImageBtn => isArabic ? 'حفظ الصورة' : 'Save Image';
   String get introCardText => isArabic
       ? 'يساعدك TeleProxy على اكتشاف وفحص نقاط اتصال تيليجرام واختيار الأنسب منها، لتسهيل الوصول إلى اتصال أكثر استقراراً.'
       : 'TeleProxy helps you discover and check Telegram connection points and choose the most suitable one for a more stable connection.';
   String get qrSavedGalleryMessage =>
       isArabic ? 'تم حفظ رمز QR في معرض الصور' : 'QR image saved to gallery';
-  String get qrSaveFailedMessage =>
-      isArabic ? 'تعذر حفظ صورة QR في معرض الصور' : 'Failed to save QR image to gallery';
-  String get qrErrorMessage =>
-      isArabic ? 'تعذر إنشاء رمز QR: بيانات نقطة الاتصال غير صالحة' : 'Cannot generate QR: invalid endpoint data';
+  String get qrSaveFailedMessage => isArabic
+      ? 'تعذر حفظ صورة QR في معرض الصور'
+      : 'Failed to save QR image to gallery';
+  String get qrErrorMessage => isArabic
+      ? 'تعذر إنشاء رمز QR: بيانات نقطة الاتصال غير صالحة'
+      : 'Cannot generate QR: invalid endpoint data';
   String get closeBtn => isArabic ? 'إغلاق' : 'Close';
 
   // App Update Card & Footer
-  String get updateCardTitle =>
-      isArabic ? 'تحديث التطبيق' : 'App Update';
+  String get updateCardTitle => isArabic ? 'تحديث التطبيق' : 'App Update';
   String currentVersionLabel(String ver) =>
       isArabic ? 'الإصدار الحالي: $ver' : 'Current Version: $ver';
   String updateAvailableText(String ver) =>
       isArabic ? 'يتوفر إصدار جديد: $ver' : 'New version available: $ver';
   String get upToDateText =>
       isArabic ? 'التطبيق محدّث إلى آخر إصدار' : 'App is up to date';
+  String get checkingUpdatesText =>
+      isArabic ? 'جارٍ التحقق من التحديثات...' : 'Checking for updates...';
+  String lastSuccessfulCheckLabel(String time) =>
+      isArabic ? 'آخر تحقق ناجح: $time' : 'Last successful check: $time';
+  String lastFailedAttemptLabel(String time) =>
+      isArabic ? 'آخر محاولة فاشلة: $time' : 'Last failed attempt: $time';
   String lastCheckedLabel(String time) =>
       isArabic ? 'آخر تحقق: $time' : 'Last checked: $time';
   String get notCheckedYet =>
       isArabic ? 'لم يتم التحقق بعد' : 'Not checked yet';
-  String get updateCheckFailedText =>
-      isArabic ? 'تعذر التحقق من التحديثات، تحقق من الاتصال' : 'Could not check for updates; check connection';
+  String get updateCheckFailedText => isArabic
+      ? 'تعذر التحقق من التحديثات، تحقق من الاتصال'
+      : 'Could not check for updates; check connection';
+  String get downloadFailedText =>
+      isArabic ? 'تعذر تنزيل التحديث' : 'Update download failed';
+  String get downloadUnavailableText => isArabic
+      ? 'الإصدار الجديد متاح، لكن لا يوجد ملف APK موثوق للتنزيل'
+      : 'A newer version is available, but no trusted APK is attached';
   String get downloadUpdateBtn =>
       isArabic ? 'تنزيل التحديث' : 'Download Update';
-  String get footerTagline => isArabic
-      ? 'اتصال تيليجرام ذكي وآمن'
-      : 'Smart & Secure Telegram Proxy';
+  String get footerTagline =>
+      isArabic ? 'اتصال تيليجرام ذكي وآمن' : 'Smart & Secure Telegram Proxy';
 
   // Hero Banner Overlay
-  String get heroTitle => isArabic
-      ? 'اتصال ذكي وأكثر استقراراً'
-      : 'Smart & More Stable Connection';
+  String get heroTitle =>
+      isArabic ? 'اتصال ذكي وأكثر استقراراً' : 'Smart & More Stable Connection';
   String get heroSubtitle => isArabic
       ? 'اكتشف أفضل نقاط اتصال تيليجرام، وافحصها واختر الأسرع بنقرة واحدة.'
       : 'Discover, test, and select the fastest Telegram endpoint in one tap.';
@@ -165,9 +176,8 @@ class AppStrings {
       ? 'اضغط للعثور على أسرع نقطة اتصال'
       : 'Tap to find the fastest endpoint';
   String get smartConnectChecking => isArabic ? 'جاري الفحص' : 'Checking...';
-  String smartConnectProgress(int checked, int total) => isArabic
-      ? 'تم فحص $checked من $total'
-      : 'Checked $checked of $total';
+  String smartConnectProgress(int checked, int total) =>
+      isArabic ? 'تم فحص $checked من $total' : 'Checked $checked of $total';
   String get smartConnectSelected =>
       isArabic ? 'تم اختيار الأسرع' : 'Fastest Selected';
   String get smartConnectOpeningTelegram =>
@@ -202,8 +212,7 @@ class AppStrings {
   String get retryDownloadBtn => isArabic ? 'إعادة المحاولة' : 'Retry';
   String get openDownloadFolderBtn =>
       isArabic ? 'فتح مجلد التنزيل' : 'Open Download Folder';
-  String get installUpdateBtn =>
-      isArabic ? 'تثبيت التحديث' : 'Install Update';
+  String get installUpdateBtn => isArabic ? 'تثبيت التحديث' : 'Install Update';
   String get updatePausedLabel =>
       isArabic ? 'تم إيقاف التنزيل مؤقتاً' : 'Download paused';
   String get updateReadyLabel =>

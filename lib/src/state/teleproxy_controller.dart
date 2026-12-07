@@ -12,6 +12,15 @@ import '../network/mtproto_fetcher.dart';
 import '../network/proxy_connectivity_tester.dart';
 import 'smart_connection_coordinator.dart';
 
+enum AppUpdateStatus {
+  idle,
+  checking,
+  upToDate,
+  updateAvailable,
+  error,
+  downloading,
+}
+
 enum ProxyFilter { all, working, favorites }
 
 class TeleProxyController extends ChangeNotifier {
@@ -46,8 +55,11 @@ class TeleProxyController extends ChangeNotifier {
   AppUpdateInfo? _availableUpdate;
   bool _integrityVerified = true;
   String _appVersion = '1.0.0';
-  DateTime? _lastUpdateCheckAt;
+  String _appBuildNumber = '0';
+  DateTime? _lastSuccessfulUpdateCheckAt;
+  DateTime? _lastFailedUpdateAttemptAt;
   bool _isCheckingUpdates = false;
+  AppUpdateStatus _updateStatus = AppUpdateStatus.idle;
   bool _autoUpdateCheck = true;
   bool _autoUpdateDownload = false;
   bool _updateWifiOnly = true;
@@ -99,8 +111,16 @@ class TeleProxyController extends ChangeNotifier {
   AppUpdateInfo? get availableUpdate => _availableUpdate;
   bool get integrityVerified => _integrityVerified;
   String get appVersion => _appVersion;
-  DateTime? get lastUpdateCheckAt => _lastUpdateCheckAt;
+  String get appBuildNumber => _appBuildNumber;
+  DateTime? get lastSuccessfulUpdateCheckAt => _lastSuccessfulUpdateCheckAt;
+  DateTime? get lastFailedUpdateAttemptAt => _lastFailedUpdateAttemptAt;
+  DateTime? get lastUpdateCheckAt => _lastSuccessfulUpdateCheckAt;
   bool get isCheckingUpdates => _isCheckingUpdates;
+  AppUpdateStatus get updateStatus => _isCheckingUpdates
+      ? AppUpdateStatus.checking
+      : _downloadStatus == 'downloading'
+      ? AppUpdateStatus.downloading
+      : _updateStatus;
   bool get autoUpdateCheck => _autoUpdateCheck;
   bool get autoUpdateDownload => _autoUpdateDownload;
   bool get updateWifiOnly => _updateWifiOnly;
@@ -143,6 +163,8 @@ class TeleProxyController extends ChangeNotifier {
       _settings.getAutoUpdateCheck(),
       _settings.getAutoUpdateDownload(),
       _settings.getUpdateWifiOnly(),
+      _settings.getLastSuccessfulUpdateCheckMs(),
+      _settings.getLastFailedUpdateAttemptMs(),
     ]);
     final proxiesFuture = _db.getAllProxies();
 
@@ -158,6 +180,14 @@ class TeleProxyController extends ChangeNotifier {
     _autoUpdateCheck = prefsResults[8] as bool;
     _autoUpdateDownload = prefsResults[9] as bool;
     _updateWifiOnly = prefsResults[10] as bool;
+    final successfulCheckMs = prefsResults[11] as int?;
+    final failedAttemptMs = prefsResults[12] as int?;
+    _lastSuccessfulUpdateCheckAt = successfulCheckMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(successfulCheckMs);
+    _lastFailedUpdateAttemptAt = failedAttemptMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(failedAttemptMs);
 
     _proxies = await proxiesFuture;
     _selectSmartActiveProxy(preferredId: savedActiveId);
@@ -187,6 +217,7 @@ class TeleProxyController extends ChangeNotifier {
       }
       final info = await PackageInfo.fromPlatform();
       _appVersion = info.version.isNotEmpty ? info.version : '1.0.0';
+      _appBuildNumber = info.buildNumber.isNotEmpty ? info.buildNumber : '0';
       notifyListeners();
     } catch (_) {}
 
@@ -518,18 +549,56 @@ class TeleProxyController extends ChangeNotifier {
   Future<void> checkForUpdates() async {
     if (_isCheckingUpdates) return;
     _isCheckingUpdates = true;
+    _updateStatus = AppUpdateStatus.checking;
+    _availableUpdate = null;
     notifyListeners();
     try {
-      _availableUpdate = await _updateFetcher.checkLatestRelease(
+      final result = await _updateFetcher.checkLatestRelease(
         currentVersion: _appVersion,
+        currentBuildNumber: _appBuildNumber,
       );
-      _lastUpdateCheckAt = DateTime.now();
+      _availableUpdate = result;
+      final checkedAt = DateTime.now();
+      if (result.checkSucceeded) {
+        _updateStatus = result.isUpdateAvailable
+            ? AppUpdateStatus.updateAvailable
+            : AppUpdateStatus.upToDate;
+        _lastSuccessfulUpdateCheckAt = checkedAt;
+        try {
+          await _settings.setLastSuccessfulUpdateCheckMs(
+            checkedAt.millisecondsSinceEpoch,
+          );
+        } catch (_) {}
+      } else {
+        _updateStatus = AppUpdateStatus.error;
+        _lastFailedUpdateAttemptAt = checkedAt;
+        try {
+          await _settings.setLastFailedUpdateAttemptMs(
+            checkedAt.millisecondsSinceEpoch,
+          );
+        } catch (_) {}
+      }
       if (_autoUpdateDownload &&
-          _availableUpdate != null &&
-          _availableUpdate!.isUpdateAvailable &&
+          result.isUpdateAvailable &&
+          result.apkAssetUrl != null &&
           _downloadStatus == 'idle') {
         unawaited(downloadUpdate());
       }
+    } catch (error) {
+      _availableUpdate = AppUpdateInfo(
+        latestVersion: _appVersion,
+        isUpdateAvailable: false,
+        checkSucceeded: false,
+        errorMessage: error.toString(),
+      );
+      _updateStatus = AppUpdateStatus.error;
+      final failedAt = DateTime.now();
+      _lastFailedUpdateAttemptAt = failedAt;
+      try {
+        await _settings.setLastFailedUpdateAttemptMs(
+          failedAt.millisecondsSinceEpoch,
+        );
+      } catch (_) {}
     } finally {
       _isCheckingUpdates = false;
       notifyListeners();

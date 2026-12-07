@@ -38,8 +38,19 @@ class _SettingsScreenState extends State<SettingsScreen>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final update = controller.availableUpdate;
-    final hasUpdate =
-        update?.isUpdateAvailable == true && update?.apkAssetUrl != null;
+    final hasUpdate = update?.isUpdateAvailable == true;
+    final canDownloadUpdate = hasUpdate && update?.apkAssetUrl != null;
+    final updateStatus = controller.updateStatus;
+    final updateStatusText = switch (updateStatus) {
+      AppUpdateStatus.idle => strings.notCheckedYet,
+      AppUpdateStatus.checking => strings.checkingUpdatesText,
+      AppUpdateStatus.upToDate => strings.upToDateText,
+      AppUpdateStatus.updateAvailable => strings.updateAvailableText(
+        update?.latestVersion ?? controller.appVersion,
+      ),
+      AppUpdateStatus.error => strings.updateCheckFailedText,
+      AppUpdateStatus.downloading => strings.downloadingUpdateLabel,
+    };
 
     return Center(
       child: ConstrainedBox(
@@ -368,17 +379,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      update != null && !update.checkSucceeded
-                          ? strings.updateCheckFailedText
-                          : hasUpdate
-                          ? strings.updateAvailableText(
-                              update?.latestVersion ?? controller.appVersion,
-                            )
-                          : strings.upToDateText,
+                      updateStatusText,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: hasUpdate
+                        color: updateStatus == AppUpdateStatus.error
+                            ? theme.colorScheme.error
+                            : hasUpdate
                             ? (isDark
                                   ? AppTheme.tealBright
                                   : AppTheme.tealPrimary)
@@ -386,17 +393,52 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      controller.lastUpdateCheckAt != null
-                          ? strings.lastCheckedLabel(
-                              _formatCheckTime(controller.lastUpdateCheckAt!),
-                            )
-                          : strings.notCheckedYet,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
-                    ),
+                    if (controller.lastSuccessfulUpdateCheckAt != null)
+                      Text(
+                        strings.lastSuccessfulCheckLabel(
+                          _formatCheckTime(
+                            controller.lastSuccessfulUpdateCheckAt!,
+                          ),
+                        ),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    if (controller.lastFailedUpdateAttemptAt != null)
+                      Text(
+                        strings.lastFailedAttemptLabel(
+                          _formatCheckTime(
+                            controller.lastFailedUpdateAttemptAt!,
+                          ),
+                        ),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    if (updateStatus == AppUpdateStatus.error) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        update?.errorMessage ?? strings.updateCheckFailedText,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ],
+                    if (updateStatus == AppUpdateStatus.updateAvailable &&
+                        !canDownloadUpdate) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        strings.downloadUnavailableText,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
-                    if (controller.downloadStatus == 'downloading' || controller.downloadStatus == 'paused') ...[
+                    if (controller.downloadStatus == 'downloading' ||
+                        controller.downloadStatus == 'paused') ...[
                       Text(
                         controller.downloadStatus == 'paused'
                             ? strings.updatePausedLabel
@@ -444,7 +486,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                           else
                             FilledButton.tonalIcon(
                               onPressed: controller.resumeUpdateDownload,
-                              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 18,
+                              ),
                               label: Text(strings.resumeDownloadBtn),
                             ),
                           TextButton.icon(
@@ -454,12 +499,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                         ],
                       ),
-                    ] else if (controller.downloadStatus == 'ready' && controller.downloadedFileExists) ...[
+                    ] else if (controller.downloadStatus == 'ready' &&
+                        controller.downloadedFileExists) ...[
                       Text(
                         strings.updateReadyLabel,
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: isDark ? AppTheme.tealBright : AppTheme.tealPrimary,
+                          color: isDark
+                              ? AppTheme.tealBright
+                              : AppTheme.tealPrimary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -471,28 +519,37 @@ class _SettingsScreenState extends State<SettingsScreen>
                         children: [
                           FilledButton.icon(
                             onPressed: controller.installDownloadedApk,
-                            icon: const Icon(Icons.install_mobile_rounded, size: 18),
+                            icon: const Icon(
+                              Icons.install_mobile_rounded,
+                              size: 18,
+                            ),
                             label: Text(strings.installUpdateBtn),
                           ),
                           OutlinedButton.icon(
                             onPressed: controller.openDownloadFolder,
-                            icon: const Icon(Icons.folder_open_rounded, size: 18),
+                            icon: const Icon(
+                              Icons.folder_open_rounded,
+                              size: 18,
+                            ),
                             label: Text(strings.openDownloadFolderBtn),
                           ),
                         ],
                       ),
                     ] else if (controller.downloadStatus == 'error') ...[
                       Text(
-                        controller.downloadError ?? strings.updateCheckFailedText,
+                        controller.downloadError ?? strings.downloadFailedText,
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(color: Colors.red),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.red,
+                        ),
                       ),
                       const SizedBox(height: 6),
-                      TextButton.icon(
-                        onPressed: controller.downloadUpdate,
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
-                        label: Text(strings.retryDownloadBtn),
-                      ),
+                      if (canDownloadUpdate)
+                        TextButton.icon(
+                          onPressed: controller.downloadUpdate,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: Text(strings.retryDownloadBtn),
+                        ),
                     ],
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -571,7 +628,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                             ),
                           ),
                         ),
-                        if (hasUpdate && update?.apkAssetUrl != null)
+                        if (canDownloadUpdate)
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               shape: RoundedRectangleBorder(

@@ -23,7 +23,7 @@ TCP reachability is not a guarantee that a Telegram session will work. Public pr
 
 ### Download and release history
 
-See [GitHub Releases](https://github.com/moshraheem-sudo/Mtproxy/releases). Published releases include [1.0.0](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/1.0.0) and [2.0.0+20000](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/2.0.0%2B20000); the [1.0.1 Git tag](https://github.com/moshraheem-sudo/Mtproxy/tree/1.0.1) is also preserved. Verify the release notes and APK identity before installing. This source update does not upload or replace a release APK.
+See [GitHub Releases](https://github.com/moshraheem-sudo/Mtproxy/releases). Published releases include [2.0.1+20001](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/2.0.1%2B20001), [1.0.0](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/1.0.0), and [2.0.0+20000](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/2.0.0%2B20000); the [1.0.1 Git tag](https://github.com/moshraheem-sudo/Mtproxy/tree/1.0.1) is also preserved. Review each release's notes and verify APK identity before installing.
 
 The historical Kotlin APK remains available at [`legacy/kotlin/TeleProxy.apk`](legacy/kotlin/TeleProxy.apk).
 
@@ -39,7 +39,7 @@ flutter build apk --debug --no-pub
 
 The debug APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Debug output is not a release artifact.
 
-Android application ID: `com.aistudio.teleproxy.kxqrmv`<br>
+Android application ID: `com.aistudio.teleproxy.kxqrmv`<br>Current source version: `2.0.1+20001`<br>
 Minimum Android version: API 24 (Android 7.0)<br>
 Current source version: `2.0.0+20000`
 
@@ -80,7 +80,7 @@ TeleProxy تطبيق Android مبني باستخدام Flutter لإدارة رو
 
 ### التنزيل والإصدارات السابقة
 
-راجع [إصدارات GitHub](https://github.com/moshraheem-sudo/Mtproxy/releases)، بما فيها [الإصدار 1.0.0](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/1.0.0) و[الإصدار 2.0.0+20000](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/2.0.0%2B20000)، مع الإبقاء على [وسم Git 1.0.1](https://github.com/moshraheem-sudo/Mtproxy/tree/1.0.1). تحقق من ملاحظات الإصدار وهوية ملف APK قبل التثبيت. تحديث ملفات المصدر هذا لا يرفع ملف APK ولا يستبدل إصداراً منشوراً.
+راجع [إصدارات GitHub](https://github.com/moshraheem-sudo/Mtproxy/releases)، بما فيها [الإصدار 2.0.1+20001](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/2.0.1%2B20001) و[الإصدار 2.0.0+20000](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/2.0.0%2B20000) و[الإصدار 1.0.0](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/1.0.0)، مع الإبقاء على [وسم Git 1.0.1](https://github.com/moshraheem-sudo/Mtproxy/tree/1.0.1). راجع ملاحظات كل إصدار وتحقق من هوية APK قبل التثبيت.
 
 تظل نسخة Kotlin التاريخية محفوظة في [`legacy/kotlin/TeleProxy.apk`](legacy/kotlin/TeleProxy.apk) ومجلد [`legacy/kotlin/`](legacy/kotlin/).
 
@@ -98,7 +98,7 @@ flutter build apk --debug --no-pub
 
 معرّف تطبيق Android: `com.aistudio.teleproxy.kxqrmv`<br>
 الحد الأدنى: Android API 24 (Android 7.0)<br>
-إصدار المصدر الحالي: `2.0.0+20000`
+إصدار المصدر الحالي: `2.0.1+20001`
 
 لا تضع مفاتيح التوقيع أو كلمات مرورها أو ملفات الإعدادات الخاصة داخل المستودع.
 

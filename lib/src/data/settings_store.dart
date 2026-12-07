@@ -19,6 +19,8 @@ class SettingsStore {
   static const _kAutoUpdateCheck = 'auto_update_check';
   static const _kAutoUpdateDownload = 'auto_update_download';
   static const _kUpdateWifiOnly = 'update_wifi_only';
+  static const _kLastSuccessfulUpdateCheck = 'last_successful_update_check_ms';
+  static const _kLastFailedUpdateAttempt = 'last_failed_update_attempt_ms';
 
   Future<AppLanguage> getLanguage() async {
     final prefs = await SharedPreferences.getInstance();
@@ -28,7 +30,10 @@ class SettingsStore {
 
   Future<void> setLanguage(AppLanguage lang) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kLanguage, lang == AppLanguage.english ? 'en' : 'ar');
+    await prefs.setString(
+      _kLanguage,
+      lang == AppLanguage.english ? 'en' : 'ar',
+    );
   }
 
   Future<AppThemeMode> getThemeMode() async {
@@ -146,5 +151,25 @@ class SettingsStore {
   Future<void> setUpdateWifiOnly(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kUpdateWifiOnly, enabled);
+  }
+
+  Future<int?> getLastSuccessfulUpdateCheckMs() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_kLastSuccessfulUpdateCheck);
+  }
+
+  Future<void> setLastSuccessfulUpdateCheckMs(int timestampMs) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kLastSuccessfulUpdateCheck, timestampMs);
+  }
+
+  Future<int?> getLastFailedUpdateAttemptMs() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_kLastFailedUpdateAttempt);
+  }
+
+  Future<void> setLastFailedUpdateAttemptMs(int timestampMs) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kLastFailedUpdateAttempt, timestampMs);
   }
 }

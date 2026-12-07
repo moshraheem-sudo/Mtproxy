@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 class AppUpdateInfo {
   final String latestVersion;
+  final int? latestBuildNumber;
   final String? downloadUrl;
   final String? apkAssetUrl;
   final String? releaseNotes;
@@ -13,17 +14,25 @@ class AppUpdateInfo {
 
   const AppUpdateInfo({
     required this.latestVersion,
+    this.latestBuildNumber,
     this.downloadUrl,
     this.apkAssetUrl,
     this.releaseNotes,
     this.isUpdateAvailable = false,
-    this.checkSucceeded = true,
+    this.checkSucceeded = false,
     this.errorMessage,
   });
 }
 
-/// Checks for application updates from the original Kotlin TeleProxy repository:
-/// `moshraheem-sudo/Mtproxy` (GitHub Releases API + `version.json` fallback).
+class _ParsedVersion {
+  final String name;
+  final List<int> components;
+  final int buildNumber;
+
+  const _ParsedVersion(this.name, this.components, this.buildNumber);
+}
+
+/// Checks the original TeleProxy GitHub release feed and its legacy fallback.
 class AppUpdateFetcher {
   static const String releasesApiUrl =
       'https://api.github.com/repos/moshraheem-sudo/Mtproxy/releases';
@@ -32,19 +41,25 @@ class AppUpdateFetcher {
   static const String fallbackReleasesUrl =
       'https://github.com/moshraheem-sudo/Mtproxy/releases/latest';
 
+  static final RegExp _versionPattern = RegExp(
+    r'^[vV]?(\d+(?:\.\d+){0,2})(?:\+(\d+))?$',
+  );
+
   final http.Client _client;
 
   AppUpdateFetcher({http.Client? client}) : _client = client ?? http.Client();
 
   Future<AppUpdateInfo> checkLatestRelease({
     String currentVersion = '1.0.0',
+    String currentBuildNumber = '0',
     String apiUrl = releasesApiUrl,
     Duration timeout = const Duration(seconds: 12),
   }) async {
-    String? highestVersion;
-    String? bestApkUrl;
-    String? bestNotes;
-    var anyNetworkSuccess = false;
+    final current = _parseVersion(currentVersion, currentBuildNumber);
+    if (current == null) {
+      return _failed(currentVersion, 'Invalid installed version');
+    }
+
     String? lastError;
 
     try {
@@ -53,125 +68,204 @@ class AppUpdateFetcher {
             Uri.parse(apiUrl),
             headers: {
               'Accept': 'application/vnd.github+json',
-              'User-Agent': 'TeleProxy-Android/$currentVersion',
+              'User-Agent':
+                  'TeleProxy-Android/${current.name}+${current.buildNumber}',
             },
           )
           .timeout(timeout);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        anyNetworkSuccess = true;
         final decoded = jsonDecode(response.body);
         if (decoded is List) {
+          _ParsedVersion? latest;
+          String? latestTag;
+          String? latestApkUrl;
+          String? latestNotes;
+
           for (final item in decoded) {
-            if (item is! Map) continue;
-            if (item['draft'] == true || item['prerelease'] == true) continue;
-
-            String? apkInRelease;
-            final assets = item['assets'];
-            if (assets is List) {
-              for (final asset in assets) {
-                if (asset is! Map) continue;
-                final name = asset['name']?.toString() ?? '';
-                if (apkInRelease == null &&
-                    name.toLowerCase().endsWith('.apk')) {
-                  final candidate =
-                      asset['browser_download_url']?.toString() ?? '';
-                  if (isTrustedHttpsUrl(candidate)) {
-                    apkInRelease = candidate;
-                  }
-                }
-              }
+            if (item is! Map ||
+                item['draft'] == true ||
+                item['prerelease'] == true) {
+              continue;
             }
-
-            final cleanTag = normalizeVersion(
-              item['tag_name']?.toString() ?? '',
-            );
-            if (cleanTag.isNotEmpty) {
-              final higherThanCurrent =
-                  compareSemVer(cleanTag, currentVersion) > 0;
-              final higherThanBest =
-                  highestVersion == null ||
-                  compareSemVer(cleanTag, highestVersion) > 0;
-              if (higherThanCurrent && higherThanBest) {
-                highestVersion = cleanTag;
-                bestApkUrl = apkInRelease;
-                bestNotes = item['body']?.toString().trim();
-              }
+            final tag = item['tag_name']?.toString() ?? '';
+            final parsed = _parseVersion(tag, '0');
+            if (parsed == null) continue;
+            if (latest == null || _compareParsed(parsed, latest) > 0) {
+              latest = parsed;
+              latestTag = tag;
+              latestApkUrl = _findTrustedApk(item['assets']);
+              latestNotes = item['body']?.toString().trim();
             }
           }
+
+          if (latest != null) {
+            final comparison = _compareParsed(latest, current);
+            if (comparison < 0) {
+              return _failed(
+                currentVersion,
+                'Latest published release ($latestTag) is older than installed version',
+              );
+            }
+            return _fromVersion(
+              latest,
+              downloadUrl: latestApkUrl,
+              releaseNotes: latestNotes,
+              comparison: comparison,
+            );
+          }
+          lastError = 'Releases response contained no valid version tags';
+        } else {
+          lastError = 'Releases response was not a JSON array';
         }
       } else {
-        lastError = 'HTTP ${response.statusCode}';
+        lastError = 'Releases HTTP ${response.statusCode}';
       }
-    } catch (e) {
-      lastError = e.toString();
+    } catch (error) {
+      lastError = 'Releases request failed: $error';
     }
 
-    if (highestVersion == null) {
-      try {
-        final resp = await _client
-            .get(
-              Uri.parse(rawVersionJsonUrl),
-              headers: {'User-Agent': 'TeleProxy-Android/$currentVersion'},
-            )
-            .timeout(timeout);
-        if (resp.statusCode >= 200 && resp.statusCode < 300) {
-          anyNetworkSuccess = true;
-          final json = jsonDecode(resp.body) as Map<String, dynamic>;
-          final remoteVer = normalizeVersion(json['version']?.toString() ?? '');
-          if (remoteVer.isNotEmpty &&
-              compareSemVer(remoteVer, currentVersion) > 0) {
-            highestVersion = remoteVer;
-            final rawApk = json['apkUrl']?.toString() ?? '';
-            bestApkUrl = isTrustedHttpsUrl(rawApk) ? rawApk : null;
-            bestNotes = json['notes']?.toString().trim();
-          }
+    // The version.json URL is retained for repositories that still publish it.
+    try {
+      final response = await _client
+          .get(
+            Uri.parse(rawVersionJsonUrl),
+            headers: {
+              'Accept': 'application/json',
+              'User-Agent':
+                  'TeleProxy-Android/${current.name}+${current.buildNumber}',
+            },
+          )
+          .timeout(timeout);
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is! Map) {
+          return _failed(
+            currentVersion,
+            'version.json response was not an object',
+          );
         }
-      } catch (e) {
-        lastError ??= e.toString();
+        final remoteVersion = _parseVersion(
+          decoded['version']?.toString() ?? '',
+          decoded['buildNumber']?.toString() ?? '0',
+        );
+        if (remoteVersion == null) {
+          return _failed(currentVersion, 'version.json has no valid version');
+        }
+        final comparison = _compareParsed(remoteVersion, current);
+        if (comparison < 0) {
+          return _failed(
+            currentVersion,
+            'version.json version is older than installed version',
+          );
+        }
+        return _fromVersion(
+          remoteVersion,
+          downloadUrl: _trustedUrl(decoded['apkUrl']?.toString()),
+          releaseNotes: decoded['notes']?.toString().trim(),
+          comparison: comparison,
+        );
       }
+      lastError = '$lastError; version.json HTTP ${response.statusCode}';
+    } catch (error) {
+      lastError = '$lastError; version.json request failed: $error';
     }
 
-    if (highestVersion != null) {
-      return AppUpdateInfo(
-        latestVersion: highestVersion,
-        isUpdateAvailable: bestApkUrl != null,
-        downloadUrl: bestApkUrl,
-        apkAssetUrl: bestApkUrl,
-        releaseNotes: bestNotes,
-        checkSucceeded: true,
-        errorMessage: bestApkUrl == null
-            ? 'Newer release has no trusted APK asset'
-            : null,
-      );
-    }
+    return _failed(currentVersion, lastError);
+  }
 
+  static AppUpdateInfo _fromVersion(
+    _ParsedVersion latest, {
+    required String? downloadUrl,
+    required String? releaseNotes,
+    required int comparison,
+  }) {
+    final available = comparison > 0;
     return AppUpdateInfo(
-      latestVersion: currentVersion,
-      isUpdateAvailable: false,
-      checkSucceeded: anyNetworkSuccess,
-      errorMessage: anyNetworkSuccess
-          ? null
-          : (lastError ?? 'Update check failed'),
+      latestVersion: latest.name,
+      latestBuildNumber: latest.buildNumber,
+      isUpdateAvailable: available,
+      downloadUrl: downloadUrl,
+      apkAssetUrl: downloadUrl,
+      releaseNotes: releaseNotes,
+      checkSucceeded: true,
+      errorMessage: available && downloadUrl == null
+          ? 'Newer release has no trusted APK asset'
+          : null,
     );
   }
 
-  static String normalizeVersion(String raw) {
-    final cleaned = raw.trim().replaceFirst(RegExp(r'^[vV]'), '');
-    final match = RegExp(r'\d+(?:\.\d+){0,2}').firstMatch(cleaned);
-    return match?.group(0) ?? '';
+  static AppUpdateInfo _failed(String currentVersion, String error) =>
+      AppUpdateInfo(
+        latestVersion: normalizeVersion(currentVersion),
+        isUpdateAvailable: false,
+        checkSucceeded: false,
+        errorMessage: error,
+      );
+
+  static String? _findTrustedApk(dynamic assets) {
+    if (assets is! List) return null;
+    for (final asset in assets) {
+      if (asset is! Map) continue;
+      final name = asset['name']?.toString() ?? '';
+      if (!name.toLowerCase().endsWith('.apk')) continue;
+      final url = _trustedUrl(asset['browser_download_url']?.toString());
+      if (url != null) return url;
+    }
+    return null;
   }
 
-  static int compareSemVer(String a, String b) {
-    final pa = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();
-    final pb = b.split('.').map((e) => int.tryParse(e) ?? 0).toList();
-    final len = pa.length > pb.length ? pa.length : pb.length;
-    for (var i = 0; i < len; i++) {
-      final va = i < pa.length ? pa[i] : 0;
-      final vb = i < pb.length ? pb[i] : 0;
-      if (va != vb) return va.compareTo(vb);
+  static String? _trustedUrl(String? value) {
+    final url = value?.trim() ?? '';
+    return isTrustedHttpsUrl(url) ? url : null;
+  }
+
+  static _ParsedVersion? _parseVersion(String raw, String buildNumber) {
+    final match = _versionPattern.firstMatch(raw.trim());
+    if (match == null) return null;
+    final name = match.group(1)!;
+    final components = name.split('.').map(int.parse).toList();
+    final taggedBuild = match.group(2);
+    final build = int.tryParse(taggedBuild ?? buildNumber) ?? 0;
+    return _ParsedVersion(name, components, build);
+  }
+
+  static int _compareParsed(_ParsedVersion a, _ParsedVersion b) {
+    final length = a.components.length > b.components.length
+        ? a.components.length
+        : b.components.length;
+    for (var i = 0; i < length; i++) {
+      final left = i < a.components.length ? a.components[i] : 0;
+      final right = i < b.components.length ? b.components[i] : 0;
+      if (left != right) return left.compareTo(right);
     }
-    return 0;
+    return a.buildNumber.compareTo(b.buildNumber);
+  }
+
+  static String normalizeVersion(String raw) =>
+      _parseVersion(raw, '0')?.name ?? '';
+
+  /// Compares the numeric version name only, preserving the legacy helper API.
+  static int compareSemVer(String a, String b) {
+    final left = _parseVersion(a, '0');
+    final right = _parseVersion(b, '0');
+    if (left == null || right == null) return 0;
+    final leftWithoutBuild = _ParsedVersion(left.name, left.components, 0);
+    final rightWithoutBuild = _ParsedVersion(right.name, right.components, 0);
+    return _compareParsed(leftWithoutBuild, rightWithoutBuild);
+  }
+
+  static int compareVersionAndBuild(
+    String remoteVersion,
+    String remoteBuildNumber,
+    String currentVersion,
+    String currentBuildNumber,
+  ) {
+    final remote = _parseVersion(remoteVersion, remoteBuildNumber);
+    final current = _parseVersion(currentVersion, currentBuildNumber);
+    if (remote == null || current == null) return 0;
+    return _compareParsed(remote, current);
   }
 
   static bool isTrustedHttpsUrl(String url) {

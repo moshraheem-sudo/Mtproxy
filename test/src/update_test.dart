@@ -1,18 +1,68 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:teleproxy_flutter/src/data/proxy_database.dart';
+import 'package:teleproxy_flutter/src/data/settings_store.dart';
+import 'package:teleproxy_flutter/src/i18n/app_strings.dart';
+import 'package:teleproxy_flutter/src/models/proxy_entity.dart';
+import 'package:teleproxy_flutter/src/native/native_bridge.dart';
 import 'package:teleproxy_flutter/src/network/app_update_fetcher.dart';
+import 'package:teleproxy_flutter/src/state/teleproxy_controller.dart';
+import 'package:teleproxy_flutter/src/ui/screens/settings_screen.dart';
+
+Map<String, dynamic> _release(
+  String tag, {
+  List<Map<String, Object?>> assets = const [],
+}) => {'tag_name': tag, 'draft': false, 'prerelease': false, 'assets': assets};
+
+Map<String, Object?> _apk(String url) => {
+  'name': 'TeleProxy.apk',
+  'browser_download_url': url,
+};
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    PackageInfo.setMockInitialValues(
+      appName: 'TeleProxy',
+      packageName: 'com.aistudio.teleproxy.kxqrmv',
+      version: '2.0.0',
+      buildNumber: '20000',
+      buildSignature: '',
+    );
+  });
+
   group('AppUpdateFetcher (moshraheem-sudo/Mtproxy)', () {
-    test('SemVer normalization, comparison, and trusted HTTPS validation', () {
+    test('normalizes numeric names and compares Android build numbers', () {
       expect(AppUpdateFetcher.normalizeVersion('v1.2.3'), '1.2.3');
+      expect(AppUpdateFetcher.normalizeVersion('2.0.0+20000'), '2.0.0');
       expect(AppUpdateFetcher.compareSemVer('1.2.0', '1.0.0'), greaterThan(0));
       expect(AppUpdateFetcher.compareSemVer('1.0.0', '1.0.0'), 0);
-      expect(AppUpdateFetcher.compareSemVer('0.9.0', '1.0.0'), lessThan(0));
-
+      expect(
+        AppUpdateFetcher.compareVersionAndBuild(
+          '2.0.0+20001',
+          '0',
+          '2.0.0',
+          '20000',
+        ),
+        greaterThan(0),
+      );
+      expect(
+        AppUpdateFetcher.compareVersionAndBuild(
+          '2.0.0+20000',
+          '0',
+          '2.0.0',
+          '20000',
+        ),
+        0,
+      );
       expect(
         AppUpdateFetcher.isTrustedHttpsUrl(
           'https://github.com/moshraheem-sudo/Mtproxy/releases',
@@ -20,9 +70,7 @@ void main() {
         isTrue,
       );
       expect(
-        AppUpdateFetcher.isTrustedHttpsUrl(
-          'http://github.com/moshraheem-sudo/Mtproxy/releases',
-        ),
+        AppUpdateFetcher.isTrustedHttpsUrl('http://github.com/example.apk'),
         isFalse,
       );
       expect(
@@ -31,76 +79,367 @@ void main() {
       );
     });
 
-    test('checkLatestRelease detects newer release with trusted APK asset and ignores older', () async {
+    test('valid current release tag confirms up to date without fallback 404', () async {
+      var requests = 0;
       final client = MockClient((request) async {
-        if (request.url.toString() == AppUpdateFetcher.releasesApiUrl) {
-          return http.Response(
-            jsonEncode([
-              {
-                'tag_name': 'v1.2.0',
-                'draft': false,
-                'prerelease': false,
-                'html_url': 'https://github.com/moshraheem-sudo/Mtproxy/releases/tag/v1.2.0',
-                'assets': [
-                  {
-                    'name': 'TeleProxy-1.2.0.apk',
-                    'browser_download_url': 'https://github.com/moshraheem-sudo/Mtproxy/releases/download/v1.2.0/TeleProxy-1.2.0.apk',
-                  },
-                ],
-              },
-              {'tag_name': 'v0.9.0', 'draft': false, 'prerelease': false},
-            ]),
-            200,
-          );
-        }
-        return http.Response('Not found', 404);
+        requests++;
+        expect(request.url.toString(), AppUpdateFetcher.releasesApiUrl);
+        return http.Response(
+          '[${jsonEncode(_release('2.0.0+20000', assets: [_apk('https://github.com/moshraheem-sudo/Mtproxy/releases/download/2.0.0%2B20000/app-release.apk')]))}]',
+          200,
+          headers: {'content-type': 'application/json'},
+        );
       });
 
-      final fetcher = AppUpdateFetcher(client: client);
-      final info = await fetcher.checkLatestRelease(currentVersion: '1.0.0');
-      expect(info.checkSucceeded, isTrue);
-      expect(info.isUpdateAvailable, isTrue);
-      expect(info.latestVersion, '1.2.0');
-      expect(
-        info.apkAssetUrl,
-        'https://github.com/moshraheem-sudo/Mtproxy/releases/download/v1.2.0/TeleProxy-1.2.0.apk',
+      final info = await AppUpdateFetcher(client: client).checkLatestRelease(
+        currentVersion: '2.0.0',
+        currentBuildNumber: '20000',
       );
+
+      expect(requests, 1);
+      expect(info.checkSucceeded, isTrue);
+      expect(info.isUpdateAvailable, isFalse);
+      expect(info.latestVersion, '2.0.0');
+      expect(info.latestBuildNumber, 20000);
     });
 
     test(
-      'checkLatestRelease reports failure cleanly on network error',
+      'higher build with the same version name is an available update',
       () async {
-        final client = MockClient((_) async => throw Exception('No internet'));
-        final fetcher = AppUpdateFetcher(client: client);
-        final info = await fetcher.checkLatestRelease(currentVersion: '1.0.0');
-        expect(info.checkSucceeded, isFalse);
-        expect(info.isUpdateAvailable, isFalse);
-        expect(info.errorMessage, isNotNull);
+        final client = MockClient(
+          (_) async => http.Response(
+            jsonEncode([
+              _release(
+                '2.0.0+20001',
+                assets: [
+                  _apk(
+                    'https://github.com/moshraheem-sudo/Mtproxy/releases/download/2.0.0%2B20001/app-release.apk',
+                  ),
+                ],
+              ),
+            ]),
+            200,
+          ),
+        );
+
+        final info = await AppUpdateFetcher(client: client).checkLatestRelease(
+          currentVersion: '2.0.0',
+          currentBuildNumber: '20000',
+        );
+
+        expect(info.checkSucceeded, isTrue);
+        expect(info.isUpdateAvailable, isTrue);
+        expect(info.latestVersion, '2.0.0');
+        expect(info.latestBuildNumber, 20001);
+        expect(info.apkAssetUrl, contains('app-release.apk'));
       },
     );
 
-    test('newer tag without an APK cannot be downloaded', () async {
+    test(
+      'newer release remains UpdateAvailable when it has no trusted APK',
+      () async {
+        final client = MockClient(
+          (_) async =>
+              http.Response(jsonEncode([_release('2.1.0+21000')]), 200),
+        );
+        final info = await AppUpdateFetcher(client: client).checkLatestRelease(
+          currentVersion: '2.0.0',
+          currentBuildNumber: '20000',
+        );
+
+        expect(info.checkSucceeded, isTrue);
+        expect(info.isUpdateAvailable, isTrue);
+        expect(info.apkAssetUrl, isNull);
+        expect(info.errorMessage, contains('no trusted APK'));
+      },
+    );
+
+    test(
+      'malformed successful HTTP response and missing fallback are Error',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.toString() == AppUpdateFetcher.releasesApiUrl) {
+            return http.Response('{"releases":[]}', 200);
+          }
+          return http.Response('Not Found', 404);
+        });
+        final info = await AppUpdateFetcher(client: client).checkLatestRelease(
+          currentVersion: '2.0.0',
+          currentBuildNumber: '20000',
+        );
+
+        expect(info.checkSucceeded, isFalse);
+        expect(info.isUpdateAvailable, isFalse);
+        expect(info.errorMessage, contains('HTTP 404'));
+      },
+    );
+
+    test('valid version.json fallback handles a newer named version', () async {
       final client = MockClient((request) async {
         if (request.url.toString() == AppUpdateFetcher.releasesApiUrl) {
-          return http.Response(
-            jsonEncode([
-              {
-                'tag_name': 'v2.1.0',
-                'html_url': 'https://github.com/moshraheem-sudo/Mtproxy/releases/tag/v2.1.0',
-                'assets': [],
-              },
-            ]),
-            200,
-          );
+          return http.Response('rate limited', 403);
         }
-        return http.Response('Not found', 404);
+        return http.Response(
+          jsonEncode({
+            'version': '2.1.0',
+            'buildNumber': 21000,
+            'apkUrl': 'https://github.com/moshraheem-sudo/Mtproxy/app.apk',
+          }),
+          200,
+        );
       });
-      final info = await AppUpdateFetcher(client: client)
-          .checkLatestRelease(currentVersion: '2.0.0');
-      expect(info.latestVersion, '2.1.0');
-      expect(info.isUpdateAvailable, isFalse);
-      expect(info.downloadUrl, isNull);
-      expect(info.errorMessage, contains('no trusted APK'));
+      final info = await AppUpdateFetcher(client: client).checkLatestRelease(
+        currentVersion: '2.0.0',
+        currentBuildNumber: '20000',
+      );
+
+      expect(info.checkSucceeded, isTrue);
+      expect(info.isUpdateAvailable, isTrue);
+      expect(info.latestBuildNumber, 21000);
     });
+
+    test(
+      'offline check is Error and a later manual retry can succeed',
+      () async {
+        var requests = 0;
+        final client = MockClient((request) async {
+          requests++;
+          if (requests < 3) throw const SocketException('No network');
+          return http.Response(jsonEncode([_release('2.0.0+20000')]), 200);
+        });
+        final fetcher = AppUpdateFetcher(client: client);
+        final failed = await fetcher.checkLatestRelease(
+          currentVersion: '2.0.0',
+          currentBuildNumber: '20000',
+        );
+        final retried = await fetcher.checkLatestRelease(
+          currentVersion: '2.0.0',
+          currentBuildNumber: '20000',
+        );
+
+        expect(failed.checkSucceeded, isFalse);
+        expect(retried.checkSucceeded, isTrue);
+        expect(retried.isUpdateAvailable, isFalse);
+      },
+    );
   });
+
+  group('TeleProxyController update state', () {
+    test(
+      'manual check exposes Checking then UpToDate and stores success time',
+      () async {
+        final pending = Completer<AppUpdateInfo>();
+        final fetcher = _QueuedUpdateFetcher([() => pending.future]);
+        final controller = _TestController(fetcher);
+        addTearDown(controller.dispose);
+
+        final check = controller.checkForUpdates();
+        expect(controller.updateStatus, AppUpdateStatus.checking);
+        pending.complete(
+          const AppUpdateInfo(latestVersion: '1.0.0', checkSucceeded: true),
+        );
+        await check;
+
+        expect(controller.updateStatus, AppUpdateStatus.upToDate);
+        expect(controller.lastSuccessfulUpdateCheckAt, isNotNull);
+        expect(controller.lastFailedUpdateAttemptAt, isNull);
+      },
+    );
+
+    test('startup automatic check runs when enabled', () async {
+      final fetcher = _QueuedUpdateFetcher([
+        () async =>
+            const AppUpdateInfo(latestVersion: '1.0.0', checkSucceeded: true),
+      ]);
+      final controller = _TestController(fetcher);
+      addTearDown(controller.dispose);
+
+      await controller.initialize();
+      await fetcher.firstCall.future.timeout(const Duration(seconds: 2));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(fetcher.calls, 1);
+      expect(controller.updateStatus, AppUpdateStatus.upToDate);
+    });
+
+    test(
+      'failed retry never replaces last successful time or claims up to date',
+      () async {
+        final fetcher = _QueuedUpdateFetcher([
+          () async =>
+              const AppUpdateInfo(latestVersion: '1.0.0', checkSucceeded: true),
+          () async => const AppUpdateInfo(
+            latestVersion: '1.0.0',
+            checkSucceeded: false,
+            errorMessage: 'offline',
+          ),
+        ]);
+        final controller = _TestController(fetcher);
+        addTearDown(controller.dispose);
+
+        await controller.checkForUpdates();
+        final successfulAt = controller.lastSuccessfulUpdateCheckAt;
+        await controller.checkForUpdates();
+
+        expect(controller.updateStatus, AppUpdateStatus.error);
+        expect(controller.availableUpdate!.checkSucceeded, isFalse);
+        expect(controller.lastSuccessfulUpdateCheckAt, successfulAt);
+        expect(controller.lastFailedUpdateAttemptAt, isNotNull);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getInt('last_successful_update_check_ms'), isNotNull);
+        expect(prefs.getInt('last_failed_update_attempt_ms'), isNotNull);
+      },
+    );
+
+    test('newer release without APK is still UpdateAvailable', () async {
+      final fetcher = _QueuedUpdateFetcher([
+        () async => const AppUpdateInfo(
+          latestVersion: '2.1.0',
+          isUpdateAvailable: true,
+          checkSucceeded: true,
+          errorMessage: 'Newer release has no trusted APK asset',
+        ),
+      ]);
+      final controller = _TestController(fetcher);
+      addTearDown(controller.dispose);
+
+      await controller.checkForUpdates();
+
+      expect(controller.updateStatus, AppUpdateStatus.updateAvailable);
+      expect(await controller.downloadUpdate(), isFalse);
+    });
+
+    test('download lifecycle has its own Downloading state', () async {
+      final fetcher = _QueuedUpdateFetcher([
+        () async => const AppUpdateInfo(
+          latestVersion: '2.1.0',
+          isUpdateAvailable: true,
+          checkSucceeded: true,
+          apkAssetUrl: 'https://github.com/moshraheem-sudo/Mtproxy/app.apk',
+        ),
+      ]);
+      final controller = _TestController(fetcher);
+      addTearDown(controller.dispose);
+
+      await controller.checkForUpdates();
+      expect(controller.updateStatus, AppUpdateStatus.updateAvailable);
+      expect(await controller.downloadUpdate(), isTrue);
+      expect(controller.updateStatus, AppUpdateStatus.downloading);
+    });
+
+    testWidgets(
+      'persisted download failure is not labeled as update-check failure',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(412, 1200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final fetcher = _QueuedUpdateFetcher([
+          () async =>
+              const AppUpdateInfo(latestVersion: '1.0.0', checkSucceeded: true),
+        ]);
+        final controller = _TestController(
+          fetcher,
+          forcedDownloadStatus: 'error',
+        );
+        addTearDown(controller.dispose);
+
+        await controller.checkForUpdates();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SettingsScreen(
+                controller: controller,
+                strings: AppStrings.of(AppLanguage.arabic),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(controller.updateStatus, AppUpdateStatus.upToDate);
+        expect(find.text('التطبيق محدّث إلى آخر إصدار'), findsOneWidget);
+        expect(find.text('تعذر تنزيل التحديث'), findsOneWidget);
+        expect(
+          find.text('تعذر التحقق من التحديثات، تحقق من الاتصال'),
+          findsNothing,
+        );
+      },
+    );
+  });
+}
+
+class _QueuedUpdateFetcher extends AppUpdateFetcher {
+  _QueuedUpdateFetcher(this.responses)
+    : super(
+        client: MockClient((_) async {
+          throw StateError(
+            'The injected response queue should handle all calls.',
+          );
+        }),
+      );
+  final List<Future<AppUpdateInfo> Function()> responses;
+  final Completer<void> firstCall = Completer<void>();
+  var calls = 0;
+
+  @override
+  Future<AppUpdateInfo> checkLatestRelease({
+    String currentVersion = '1.0.0',
+    String currentBuildNumber = '0',
+    String apiUrl = AppUpdateFetcher.releasesApiUrl,
+    Duration timeout = const Duration(seconds: 12),
+  }) {
+    calls++;
+    if (!firstCall.isCompleted) firstCall.complete();
+    return responses.removeAt(0)();
+  }
+}
+
+class _EmptyProxyDatabase extends ProxyDatabase {
+  @override
+  Future<List<ProxyEntity>> getAllProxies() async => [];
+}
+
+class _TestController extends TeleProxyController {
+  _TestController(
+    AppUpdateFetcher fetcher, {
+    NativeBridge? nativeBridge,
+    this.forcedDownloadStatus,
+  }) : super(
+         db: _EmptyProxyDatabase(),
+         updateFetcher: fetcher,
+         nativeBridge: nativeBridge ?? _FakeNativeBridge(),
+       );
+
+  final String? forcedDownloadStatus;
+
+  @override
+  String get downloadStatus => forcedDownloadStatus ?? super.downloadStatus;
+
+  @override
+  Future<void> syncNow() async {}
+}
+
+class _FakeNativeBridge extends NativeBridge {
+  @override
+  Future<List<String>> detectTelegramClients() async => [];
+
+  @override
+  Future<bool> verifyAppIntegrity() async => true;
+
+  @override
+  Future<bool> canRequestPackageInstalls() async => true;
+
+  @override
+  Future<Map<String, dynamic>> getPersistedDownloadState() async => const {};
+
+  @override
+  Stream<Map<dynamic, dynamic>> get updateProgressStream =>
+      const Stream.empty();
+
+  @override
+  Future<bool> downloadAndInstallUpdate(
+    String apkUrl, {
+    String currentVersion = '1.0.0',
+  }) async => true;
 }
