@@ -1,6 +1,6 @@
 {
   "name": "تلي بروكسي",
-  "description": "تطبيق احترافي لربط تلغرام عبر بروكسيات MTProto محدثة تلقائياً مع مشاركة وباركود QR وضمان استقرار الخدمة - تطوير محمد شهيد الاعاجيبي",
+  "description": "تطبيق Android لإدارة روابط Telegram MTProto مبني باستخدام Flutter، مع فحص الاتصال والمفضلة ومشاركة QR",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

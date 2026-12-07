@@ -1,320 +1,121 @@
-<div align="center">
-
 # TeleProxy — تلي بروكسي
 
-**Telegram MTProto Proxy Manager for Android**  
-Discover, test, organize, and open Telegram proxy links from one simple Android app.
+TeleProxy is a Flutter Android app for discovering and managing Telegram MTProto proxy links. It checks endpoint reachability, organizes proxies, and opens a selected link in a compatible Telegram client.
 
-[![Android](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
-[![Kotlin](https://img.shields.io/badge/Language-Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
-[![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
-[![Min SDK](https://img.shields.io/badge/Min%20SDK-24-blue)](https://developer.android.com/tools/releases/platforms)
+> TeleProxy manages Telegram proxy links. It is not a VPN and does not route all device traffic.
 
 [English](#english) · [العربية](#العربية)
 
-</div>
-
----
-
 ## English
-
-### Overview
-
-**TeleProxy** is an Android application for discovering and managing publicly listed Telegram **MTProto proxy** endpoints. It retrieves proxy links from an external community-maintained source, checks endpoint reachability, measures approximate connection latency, and helps the user choose and open a proxy link in an installed Telegram-compatible client.
-
-> **Important:** TeleProxy is not a VPN and does not route all device traffic. It manages Telegram MTProto proxy links and hands the selected link over to a Telegram client installed on the device.
 
 ### Features
 
-- **Automatic proxy discovery** — retrieves public proxy entries from the configured source, with alternative source URLs when the primary endpoint is unavailable.
-- **MTProto link parsing** — recognizes `tg://proxy` and `https://t.me/proxy` links and removes duplicate entries.
-- **Connectivity and latency checks** — tests proxy server ports, measures approximate TCP connection latency, and displays the results.
-- **Automatic cleanup** — removes endpoints that fail the connectivity check during synchronization or batch testing.
-- **Smart proxy selection** — sorts available endpoints by reachability and latency, and can automatically switch to the fastest verified alternative when auto-failover is enabled.
-- **Connection filters** — browse all entries, reachable entries only, or favorites.
-- **Favorites** — mark frequently used proxy entries for quick access.
-- **One-tap Telegram handoff** — opens the selected proxy link using an available Telegram-compatible Android client.
-- **QR code tools** — generate a QR code for a proxy link, save the QR image, share the image, or copy the connection link.
-- **Background synchronization** — schedules periodic proxy refreshes through WorkManager when automatic sync is enabled.
-- **Configurable sync interval** — choose 15 minutes, 30 minutes, 1 hour, 6 hours, or 12 hours. The default interval is 30 minutes.
-- **Optional stability monitor** — a foreground service checks the selected endpoint periodically and provides notification actions for refresh, stop, and opening Telegram.
-- **In-app update flow** — checks GitHub Releases for newer versions and can download and launch an APK installer when a suitable release asset is available.
-- **Update validation** — checks the downloaded APK's package identity and version, and compares its signing certificate when signing data is available.
-- **Four interface languages** — Arabic, English, Kurdish, and Persian, with right-to-left layout support where applicable.
-- **Appearance options** — System, Light, and Dark themes, plus responsive layouts for different screen sizes.
-- **Local persistence** — stores proxy entries locally with Room and app preferences with DataStore.
+- Fetch public MTProto proxy links from the configured community-maintained source, parse `tg://proxy` and `https://t.me/proxy` links, and remove duplicates.
+- Test TCP reachability and approximate latency; sort available proxies and clean up failed entries during refresh.
+- Save favorites, filter proxy lists, and choose a fast verified endpoint with optional failover.
+- Open a proxy link in an installed Telegram-compatible Android client.
+- Create QR codes, copy links, and save or share QR images.
+- Configure automatic synchronization, connection monitoring, app appearance, and language.
+- Check GitHub Releases for app updates.
+- Arabic and English UI with RTL support.
 
-### How it works
+TCP reachability is not a guarantee that a Telegram session will work. Public proxies are operated by third parties; use endpoints you trust.
 
-1. TeleProxy requests the public proxy list from the configured external source.
-2. It extracts and validates MTProto proxy links and avoids duplicate entries.
-3. It checks endpoint reachability and records an approximate TCP connection time.
-4. The list is organized by availability and latency. Unreachable entries are removed during the cleanup process.
-5. The user chooses a proxy and opens its link in an installed Telegram-compatible application, or shares it using a link or QR code.
+### Download and release history
 
-### Supported Telegram clients
+See [GitHub Releases](https://github.com/moshraheem-sudo/Mtproxy/releases). Published releases include [1.0.0](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/1.0.0) and [2.0.0+20000](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/2.0.0%2B20000); the [1.0.1 Git tag](https://github.com/moshraheem-sudo/Mtproxy/tree/1.0.1) is also preserved. Verify the release notes and APK identity before installing. This source update does not upload or replace a release APK.
 
-The application checks for several known Android clients, including:
-
-- Telegram
-- Telegram Direct
-- Telegram X
-- Plus Messenger
-- Nekogram
-- Nagram
-- AKA Messenger
-
-The available clients depend on what is installed on the device and on Android's application-link handling.
-
-### Download
-
-- **APK included in this repository:** [Download TeleProxy.apk](./TeleProxy.apk)
-- **GitHub Releases:** [View releases](https://github.com/moshraheem-sudo/Mtproxy/releases)
-
-For the in-app update feature, publish a GitHub Release with a version tag greater than the installed app version and attach the corresponding APK file to that release.
-
-### Requirements
-
-| Item | Current project configuration |
-|---|---|
-| Platform | Android |
-| Minimum Android version | Android 7.0 (API 24) |
-| Compile SDK | Android API 36.1 |
-| Target SDK | Android API 36 |
-| Application version | 1.0.0 |
-| Application ID | `com.aistudio.teleproxy.kxqrmv` |
-| Android Gradle Plugin | 9.1.1 |
-| Gradle Wrapper | 9.3.1 |
-| Kotlin | 2.2.10 |
-| JDK for Gradle | 17 |
-| Java source/target compatibility | 11 |
+The historical Kotlin APK remains available at [`legacy/kotlin/TeleProxy.apk`](legacy/kotlin/TeleProxy.apk).
 
 ### Build from source
 
-1. Install Android Studio and the Android SDK required by this project. Make sure JDK 17 is selected for Gradle.
-2. Clone the repository:
+Verified with Flutter 3.47.5 and Dart 3.13.4. Install the Android SDK and a compatible JDK (17 is used for the verified Android build).
 
-```bash
-git clone https://github.com/moshraheem-sudo/Mtproxy.git
-cd Mtproxy
+```powershell
+flutter pub get
+flutter test --no-pub
+flutter build apk --debug --no-pub
 ```
 
-3. **Create a local debug keystore if `debug.keystore` is missing.** The current Gradle configuration refers to this root-level file, and it is intentionally excluded from Git:
+The debug APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Debug output is not a release artifact.
 
-```bash
-keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-```
+Android application ID: `com.aistudio.teleproxy.kxqrmv`<br>
+Minimum Android version: API 24 (Android 7.0)<br>
+Current source version: `2.0.0+20000`
 
-4. Build the debug APK:
+Keep release signing keystores, passwords, key properties, and private environment files outside the repository.
 
-```bash
-./gradlew assembleDebug
-```
+### Project layout
 
-On Windows, use:
+- `lib/`, `assets/`, and `test/`: Flutter application, assets, and tests.
+- `android/`: Flutter Android host and native platform integrations.
+- `legacy/kotlin/`: archived original Kotlin Android project and its historical APK.
 
-```bat
-gradlew.bat assembleDebug
-```
+### Proxy source
 
-The generated APK is normally located at:
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-**Release builds:** the release signing configuration expects a keystore and the `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` environment variables. Keep your release keystore and passwords private; never commit them to the repository.
-
-### Main technologies
-
-- Kotlin
-- Android Jetpack Compose and Material 3
-- AndroidX Navigation Compose
-- Kotlin Coroutines and Flow
-- Room for local proxy storage
-- DataStore Preferences for app settings
-- WorkManager for scheduled background synchronization
-- OkHttp for network requests
-- ZXing for QR-code support
-- Android foreground services and notifications
-
-### Proxy data source
-
-The current implementation retrieves public proxy links from the community-maintained **SoliSpirit/mtproto** project, using its GitHub raw-content and jsDelivr endpoints as configured in the application:
-
-- [SoliSpirit/mtproto](https://github.com/SoliSpirit/mtproto)
-- [Proxy list — all_proxies.txt](https://raw.githubusercontent.com/SoliSpirit/mtproto/master/all_proxies.txt)
-
-This is an external source and is not operated by the TeleProxy developer. Its contents and endpoint availability can change at any time.
-
-### Technical notes and limitations
-
-- The endpoint test measures whether a TCP connection to the proxy server and port can be opened. It is a useful reachability and latency indicator, **not a guarantee that the complete MTProto handshake or a Telegram session will succeed**.
-- Actual Telegram connectivity is handled by the Telegram-compatible client after TeleProxy opens the selected proxy link.
-- Public proxy servers are operated by third parties. Their speed, availability, reliability, and privacy practices are outside the application's control. Use proxy endpoints you trust.
-- TeleProxy does not create, host, or administer MTProto proxy servers.
-
-### Contributing and support
-
-Bug reports, suggestions, and improvements are welcome through [GitHub Issues](https://github.com/moshraheem-sudo/Mtproxy/issues). When reporting a problem, include the Android version, app version, and steps to reproduce it. Do not post private proxy secrets or other sensitive connection details in public issues.
-
-### Developer
-
-**Eng. Mohammed Shaheed Al-Ajaibi**  
-Repository: [moshraheem-sudo/Mtproxy](https://github.com/moshraheem-sudo/Mtproxy)
+Proxy links are fetched from the configured public list in [SoliSpirit/mtproto](https://github.com/SoliSpirit/mtproto). It is an external community project; its endpoints and contents can change.
 
 ### License
 
-A license file is not currently present in the repository. Until a `LICENSE` file is added, the reuse, modification, and redistribution terms have not been explicitly granted. Add the license that you intend to use before describing the project as MIT-, Apache-, or GPL-licensed.
-
----
+No `LICENSE` file is present in this repository. Reuse and redistribution terms have not been declared.
 
 ## العربية
 
-### نبذة عن التطبيق
+TeleProxy تطبيق Android مبني باستخدام Flutter لإدارة روابط بروكسي Telegram MTProto. يفحص إمكانية الوصول وزمن الاستجابة التقريبي، وينظم البروكسيات، ثم يفتح الرابط المحدد في تطبيق Telegram متوافق.
 
-**تلي بروكسي (TeleProxy)** هو تطبيق أندرويد لإدارة روابط بروكسي **MTProto** الخاصة بتلغرام. يجلب روابط البروكسي المنشورة في مصدر خارجي، ويفحص إمكانية الوصول إلى الخوادم ويقيس زمن استجابة اتصال TCP بصورة تقريبية، ثم يساعد المستخدم على اختيار الرابط وفتحه مباشرةً داخل أحد تطبيقات تلغرام المتوافقة والمثبتة على الجهاز.
+> يدير TeleProxy روابط بروكسي Telegram فقط؛ ولا يعمل كـ VPN ولا يمرر حركة مرور الجهاز كلها.
 
-> **تنبيه مهم:** التطبيق ليس VPN ولا يمرر جميع اتصالات الهاتف عبره؛ وظيفته إدارة روابط MTProto الخاصة بتلغرام وفتح الرابط المحدد داخل تطبيق تلغرام.
+### الميزات
 
-### المميزات الرئيسية
+- جلب روابط MTProto العامة من المصدر المجتمعي المحدد، وتحليل روابط `tg://proxy` و`https://t.me/proxy` وإزالة المكرر.
+- فحص اتصال TCP وزمن الاستجابة التقريبي، وترتيب البروكسيات المتاحة وتنظيف غير المتصل منها أثناء التحديث.
+- حفظ المفضلة وتصفية القائمة واختيار بروكسي سريع تم التحقق من إمكانية الوصول إليه، مع خيار التبديل التلقائي.
+- فتح الرابط في تطبيق Telegram متوافق ومثبت على Android.
+- إنشاء رمز QR ونسخ الرابط وحفظ صورة الرمز أو مشاركتها.
+- إعداد المزامنة الدورية ومراقبة الاتصال والمظهر واللغة.
+- التحقق من إصدارات التطبيق المنشورة في GitHub Releases.
+- واجهة عربية وإنجليزية مع دعم RTL.
 
-- **جلب تلقائي للبروكسيات:** تحديث قائمة روابط MTProto من مصدر خارجي مع استخدام روابط بديلة للمصدر عند تعذر الوصول إلى الرابط الأساسي.
-- **قراءة روابط تلغرام:** التعرف على صيغ `tg://proxy` و`https://t.me/proxy` واستخراجها مع إزالة التكرار.
-- **فحص الاتصال والسرعة:** اختبار إمكانية الوصول إلى منفذ الخادم وقياس زمن اتصال TCP بصورة تقريبية.
-- **تنظيف تلقائي:** حذف نقاط الاتصال التي تفشل في اختبار الوصول أثناء التحديث أو الفحص الجماعي.
-- **اختيار ذكي:** ترتيب نقاط الاتصال بحسب إمكانية الوصول وزمن الاستجابة، مع إمكانية التحويل التلقائي إلى أسرع بديل متاح عند تفعيل خيار التحويل الذكي.
-- **فلاتر للقائمة:** عرض جميع البروكسيات، أو المتاحة فقط، أو المفضلة.
-- **إدارة المفضلة:** وضع علامة على نقاط الاتصال المستخدمة باستمرار للوصول إليها بسرعة.
-- **فتح تلغرام مباشرةً:** إرسال رابط البروكسي المختار إلى تطبيق تلغرام متوافق ومثبت على الهاتف.
-- **رمز QR:** إنشاء رمز QR للرابط، وتنزيل صورته، ومشاركة الصورة، أو نسخ رابط الاتصال.
-- **تحديث في الخلفية:** جدولة مزامنة قائمة البروكسيات باستخدام WorkManager عند تفعيل التحديث التلقائي.
-- **تحديد وقت التحديث:** 15 دقيقة، أو 30 دقيقة، أو ساعة، أو 6 ساعات، أو 12 ساعة؛ والإعداد الافتراضي 30 دقيقة.
-- **مراقبة اختيارية للاستقرار:** خدمة أمامية تراقب نقطة الاتصال المحددة دورياً، وتوفر إشعاراً يتضمن إجراءات التحديث والإيقاف وفتح تلغرام.
-- **تحديث التطبيق من داخله:** فحص إصدارات GitHub Releases وتنزيل ملف APK وتشغيل أداة تثبيته عند توفر إصدار أحدث وملف مناسب.
-- **التحقق من التحديث:** فحص هوية الحزمة ورقم الإصدار، ومقارنة شهادة التوقيع عند توفر بيانات التوقيع، قبل تثبيت ملف التحديث.
-- **أربع لغات:** العربية والإنجليزية والكردية والفارسية، مع دعم اتجاه الكتابة من اليمين إلى اليسار عند الحاجة.
-- **ثيمات متعددة:** تلقائي حسب النظام، فاتح، وداكن، مع واجهة متجاوبة مع أحجام الشاشات المختلفة.
-- **حفظ محلي:** تخزين بيانات البروكسي باستخدام Room وحفظ إعدادات التطبيق باستخدام DataStore.
+فحص TCP لا يضمن نجاح جلسة Telegram. البروكسيات العامة يديرها أطراف أخرى؛ استخدم العناوين التي تثق بها.
 
-### آلية العمل
+### التنزيل والإصدارات السابقة
 
-1. يجلب التطبيق قائمة البروكسيات العامة من المصدر الخارجي المحدد.
-2. يستخرج روابط MTProto ويتحقق من صيغتها ويزيل الروابط المكررة.
-3. يفحص إمكانية الوصول إلى الخوادم ويسجل زمن اتصال TCP التقريبي.
-4. يرتب القائمة حسب حالة الوصول وزمن الاستجابة، ويحذف العناصر التي تفشل في الفحص ضمن عملية التنظيف.
-5. يختار المستخدم نقطة الاتصال ويفتحها داخل تطبيق تلغرام، أو يشاركها كرابط أو رمز QR.
+راجع [إصدارات GitHub](https://github.com/moshraheem-sudo/Mtproxy/releases)، بما فيها [الإصدار 1.0.0](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/1.0.0) و[الإصدار 2.0.0+20000](https://github.com/moshraheem-sudo/Mtproxy/releases/tag/2.0.0%2B20000)، مع الإبقاء على [وسم Git 1.0.1](https://github.com/moshraheem-sudo/Mtproxy/tree/1.0.1). تحقق من ملاحظات الإصدار وهوية ملف APK قبل التثبيت. تحديث ملفات المصدر هذا لا يرفع ملف APK ولا يستبدل إصداراً منشوراً.
 
-### تطبيقات تلغرام التي يتعرف عليها
+تظل نسخة Kotlin التاريخية محفوظة في [`legacy/kotlin/TeleProxy.apk`](legacy/kotlin/TeleProxy.apk) ومجلد [`legacy/kotlin/`](legacy/kotlin/).
 
-يتحقق التطبيق من وجود عدد من تطبيقات أندرويد المعروفة، ومنها:
+### البناء من المصدر
 
-- Telegram الرسمي
-- Telegram Direct
-- Telegram X
-- Plus Messenger
-- Nekogram
-- Nagram
-- AKA Messenger
+تم التحقق باستخدام Flutter 3.47.5 وDart 3.13.4، مع Android SDK وJDK متوافق (استخدم JDK 17 في تحقق بناء Android).
 
-يعتمد توفر هذه التطبيقات على ما هو مثبت في الهاتف وعلى آلية تعامل أندرويد مع روابط التطبيقات.
-
-### التحميل
-
-- **ملف APK الموجود في المستودع:** [تحميل TeleProxy.apk](./TeleProxy.apk)
-- **إصدارات GitHub:** [عرض الإصدارات](https://github.com/moshraheem-sudo/Mtproxy/releases)
-
-لتفعيل آلية التحديث من داخل التطبيق، انشر إصداراً جديداً في GitHub Releases باستخدام رقم إصدار أعلى من الإصدار المثبت، وأرفق ملف APK الخاص بذلك الإصدار.
-
-### متطلبات التشغيل والتطوير
-
-| العنصر | إعداد المشروع الحالي |
-|---|---|
-| النظام | Android |
-| أقل إصدار أندرويد | Android 7.0 (API 24) |
-| Compile SDK | Android API 36.1 |
-| Target SDK | Android API 36 |
-| إصدار التطبيق | 1.0.0 |
-| معرّف التطبيق | `com.aistudio.teleproxy.kxqrmv` |
-| Android Gradle Plugin | 9.1.1 |
-| Gradle Wrapper | 9.3.1 |
-| Kotlin | 2.2.10 |
-| JDK المستخدم لتشغيل Gradle | 17 |
-| توافق مصدر Java | 11 |
-
-### بناء التطبيق من المصدر
-
-استنسخ المستودع:
-
-```bash
-git clone https://github.com/moshraheem-sudo/Mtproxy.git
-cd Mtproxy
+```powershell
+flutter pub get
+flutter test --no-pub
+flutter build apk --debug --no-pub
 ```
 
-إذا لم يكن ملف `debug.keystore` موجوداً، أنشئ نسخة محلية منه؛ لأن إعداد Gradle الحالي يشير إلى هذا الملف في المجلد الرئيسي، وهو مستثنى من الرفع إلى Git:
+ملف Debug الناتج في `build/app/outputs/flutter-apk/app-debug.apk` وليس ملف إصدار للنشر.
 
-```bash
-keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-```
+معرّف تطبيق Android: `com.aistudio.teleproxy.kxqrmv`<br>
+الحد الأدنى: Android API 24 (Android 7.0)<br>
+إصدار المصدر الحالي: `2.0.0+20000`
 
-ابنِ نسخة الاختبار:
+لا تضع مفاتيح التوقيع أو كلمات مرورها أو ملفات الإعدادات الخاصة داخل المستودع.
 
-```bash
-./gradlew assembleDebug
-```
+### بنية المشروع
 
-في Windows:
+- `lib/` و`assets/` و`test/`: تطبيق Flutter وموارده واختباراته.
+- `android/`: مضيف Flutter على Android والتكاملات الأصلية.
+- `legacy/kotlin/`: أرشيف مشروع Kotlin الأصلي وملف APK التاريخي.
 
-```bat
-gradlew.bat assembleDebug
-```
+### مصدر البروكسيات
 
-سيظهر ملف APK الناتج عادةً في:
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-**نسخة Release:** يتطلب إعداد توقيع الإصدار ملف keystore خاصاً ومتغيرات البيئة `KEYSTORE_PATH` و`STORE_PASSWORD` و`KEY_PASSWORD`. لا ترفع ملف التوقيع أو كلمات المرور إلى المستودع.
-
-### التقنيات المستخدمة
-
-- Kotlin
-- Android Jetpack Compose وMaterial 3
-- AndroidX Navigation Compose
-- Kotlin Coroutines وFlow
-- Room لتخزين بيانات البروكسي محلياً
-- DataStore Preferences لإعدادات التطبيق
-- WorkManager للمزامنة المجدولة في الخلفية
-- OkHttp لطلبات الشبكة
-- ZXing لإنشاء رموز QR
-- خدمات Android الأمامية والإشعارات
-
-### مصدر بيانات البروكسي
-
-يعتمد التطبيق حالياً على مشروع **SoliSpirit/mtproto** المجتمعي لجلب روابط البروكسي العامة، من خلال روابط GitHub Raw وjsDelivr المحددة في الشيفرة:
-
-- [مستودع SoliSpirit/mtproto](https://github.com/SoliSpirit/mtproto)
-- [قائمة البروكسيات all_proxies.txt](https://raw.githubusercontent.com/SoliSpirit/mtproto/master/all_proxies.txt)
-
-هذا مصدر خارجي لا يديره مطور TeleProxy، وقد تتغير محتوياته أو تتوقف بعض نقاط الاتصال في أي وقت.
-
-### ملاحظات وحدود الاستخدام
-
-- يقيس الفحص إمكانية فتح اتصال TCP إلى خادم البروكسي ومنفذه. وهو مؤشر على إمكانية الوصول وزمن الاستجابة، **ولا يضمن نجاح مصافحة MTProto كاملة أو نجاح جلسة تلغرام**.
-- يتولى تطبيق تلغرام المتوافق تنفيذ الاتصال الفعلي بعد فتح رابط البروكسي من TeleProxy.
-- خوادم البروكسي العامة تابعة لأطراف خارجية؛ لذلك لا يتحكم التطبيق في سرعتها أو توفرها أو موثوقيتها أو ممارساتها المتعلقة بالخصوصية. استخدم نقاط اتصال تثق بمصدرها.
-- التطبيق لا ينشئ خوادم MTProto ولا يستضيفها ولا يديرها.
-
-### المساهمة والدعم
-
-يمكن إرسال تقارير الأخطاء والاقتراحات والتحسينات عبر [GitHub Issues](https://github.com/moshraheem-sudo/Mtproxy/issues). يرجى ذكر إصدار أندرويد وإصدار التطبيق وخطوات إعادة ظهور المشكلة. لا تنشر أسرار البروكسي الخاصة أو بيانات الاتصال الحساسة في البلاغات العامة.
-
-### المطور
-
-**المهندس محمد شهيد الأعاجيبي**  
-المستودع: [moshraheem-sudo/Mtproxy](https://github.com/moshraheem-sudo/Mtproxy)
+تُجلب الروابط من القائمة العامة المحددة في [SoliSpirit/mtproto](https://github.com/SoliSpirit/mtproto)، وهو مشروع مجتمعي خارجي قد تتغير عناوينه ومحتوياته.
 
 ### الترخيص
 
-لا يحتوي المستودع حالياً على ملف `LICENSE`. لذلك لم تُحدد صراحةً شروط إعادة استخدام الشيفرة أو تعديلها أو إعادة توزيعها. أضف ملف الترخيص الذي تختاره قبل وصف المشروع بأنه مرخص تحت MIT أو Apache أو GPL.
+لا يوجد ملف `LICENSE` في المستودع حالياً؛ لذا لم تُحدد شروط إعادة الاستخدام أو إعادة التوزيع.
+
+## Support
+
+Report bugs through [GitHub Issues](https://github.com/moshraheem-sudo/Mtproxy/issues). Do not include signing secrets or private proxy credentials in public reports.
