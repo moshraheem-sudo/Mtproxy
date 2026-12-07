@@ -3,11 +3,9 @@ package com.example.teleproxy_flutter
 import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -111,13 +109,41 @@ object AppUpdateDownloader {
     fun cancelDownload(context: Context): Boolean {
         cancelled = true
         paused = false
-        val updatesDir = File(context.filesDir, "updates")
-        File(updatesDir, "teleproxy_update.apk.part").delete()
-        File(updatesDir, "teleproxy_update.apk").delete()
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getString("localPath", null)?.let { runCatching { File(it).delete() } }
+        prefs.getString("partPath", null)?.let { runCatching { File(it).delete() } }
+        val updatesDir = File(context.filesDir, "updates")
+        updatesDir.listFiles()?.forEach { file ->
+            if (file.name.endsWith(".apk") || file.name.endsWith(".apk.part")) {
+                runCatching { file.delete() }
+            }
+        }
         prefs.edit().clear().apply()
         emitProgress("cancelled", 0L, 0L, null)
         return true
+    }
+
+    /**
+     * Clears a finished download when its target version is already installed,
+     * so the update card never offers an installation that cannot happen.
+     */
+    fun clearUpdateStateIfInstalled(context: Context, installedLabel: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val downloadedLabel = prefs.getString("version", null) ?: return false
+        if (!sameVersionLabel(downloadedLabel, installedLabel)) return false
+        return cancelDownload(context)
+    }
+
+    private fun sameVersionLabel(left: String, right: String): Boolean {
+        fun parts(value: String): Pair<String, Long> {
+            val trimmed = value.trim().removePrefix("v").removePrefix("V")
+            val name = trimmed.substringBefore('+', trimmed)
+            val build = trimmed.substringAfter('+', "0").toLongOrNull() ?: 0L
+            return name to build
+        }
+        val a = parts(left)
+        val b = parts(right)
+        return a.first == b.first && a.second == b.second
     }
 
     fun resumeDownload(context: Context, currentVersion: String = "2.0.0"): Boolean {
@@ -149,10 +175,19 @@ object AppUpdateDownloader {
         val apkFile = File(localPath)
         if (!apkFile.exists()) {
             prefs.edit().putString("status", "idle").remove("localPath").apply()
+            emitProgress("idle", 0L, 0L, "apk_missing")
+            return false
+        }
+        if (!canRequestPackageInstalls(context)) {
+            openInstallPermissionSettings(context)
+            emitProgress("ready", apkFile.length(), apkFile.length(), "install_permission_required")
             return false
         }
         return when (SecurityGuard.verifyDownloadedUpdateApk(context, apkFile, currentVersion)) {
-            is ApkVerificationResult.Invalid -> false
+            is ApkVerificationResult.Invalid -> {
+                emitProgress("error", apkFile.length(), apkFile.length(), "apk_verification_failed")
+                false
+            }
             ApkVerificationResult.Valid -> {
                 installVerifiedApk(context, apkFile)
                 true
@@ -163,9 +198,10 @@ object AppUpdateDownloader {
     fun downloadAndInstall(
         context: Context,
         apkUrl: String,
-        currentVersion: String = "2.0.0"
+        targetVersion: String,
+        currentVersion: String
     ): Boolean {
-        return downloadApk(context, apkUrl, currentVersion, currentVersion, isResume = false)
+        return downloadApk(context, apkUrl, targetVersion, currentVersion, isResume = false)
     }
 
     fun downloadApk(
@@ -189,8 +225,10 @@ object AppUpdateDownloader {
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val updatesDir = File(context.filesDir, "updates").apply { mkdirs() }
-        val tempFile = File(updatesDir, "teleproxy_update.apk.part")
-        val targetFile = File(updatesDir, "teleproxy_update.apk")
+        val safeLabel = targetVersion.replace(Regex("[^A-Za-z0-9._+-]"), "_")
+        val apkFileName = "TeleProxy-$safeLabel.apk"
+        val tempFile = File(updatesDir, "$apkFileName.part")
+        val targetFile = File(updatesDir, apkFileName)
 
         if (!isResume) {
             tempFile.delete()
@@ -310,8 +348,7 @@ object AppUpdateDownloader {
                         return@thread
                     }
                     ApkVerificationResult.Valid -> {
-                        val safeVer = targetVersion.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                        val publishedUri = publishToDownloads(context, targetFile, "TeleProxy_V${safeVer}.apk")
+                        val publishedUri = publishToDownloads(context, targetFile, apkFileName)
                         prefs.edit()
                             .putString("status", "ready")
                             .putString("localPath", targetFile.absolutePath)
@@ -365,47 +402,25 @@ object AppUpdateDownloader {
         }
     }
 
+    /** Opens Android's official package installer for the verified APK. */
     private fun installVerifiedApk(context: Context, apkFile: File) {
-        if (!canRequestPackageInstalls(context)) {
-            openInstallPermissionSettings(context)
-            return
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val installer = context.packageManager.packageInstaller
-                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        mainHandler.post {
+            try {
+                val uri: Uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    apkFile
+                )
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                val sessionId = installer.createSession(params)
-                installer.openSession(sessionId).use { session ->
-                    session.openWrite("teleproxy_update", 0, apkFile.length()).use { out ->
-                        apkFile.inputStream().use { it.copyTo(out) }
-                        session.fsync(out)
-                    }
-                    val intent = Intent(context, MainActivity::class.java)
-                    val pending = PendingIntent.getActivity(
-                        context,
-                        sessionId,
-                        intent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-                    )
-                    session.commit(pending.intentSender)
-                }
-                return
+                context.startActivity(installIntent)
+                emitProgress("installer_opened", apkFile.length(), apkFile.length(), null)
+            } catch (t: Throwable) {
+                emitProgress("error", apkFile.length(), apkFile.length(), t.message ?: "installer_unavailable")
             }
-        } catch (_: Throwable) {
         }
-
-        val uri: Uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(installIntent)
     }
 
     private fun emitProgress(status: String, downloaded: Long, total: Long, error: String?) {

@@ -1,6 +1,6 @@
 {
   "version": "2.0.1",
-  "buildNumber": "20001",
-  "apkUrl": "https://github.com/moshraheem-sudo/Mtproxy/releases/download/2.0.1%2B20001/TeleProxy-2.0.1%2B20001-release.apk",
-  "notes": "TeleProxy 2.0.1 (20001). Same-certificate upgrade from 2.0.0+20000; in-app update download and install verification follows this publication."
+  "buildNumber": "20002",
+  "apkUrl": "https://github.com/moshraheem-sudo/Mtproxy/releases/download/2.0.1%2B20002/TeleProxy-2.0.1%2B20002-release.apk",
+  "notes": "TeleProxy 2.0.1 (20002): fixed the Install Update action (opens Android's official installer), APKs are named after the target version and build, and contradictory update states are removed."
 }

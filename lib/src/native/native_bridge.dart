@@ -77,16 +77,33 @@ class NativeBridge {
     }
   }
 
-  Future<bool> downloadAndInstallUpdate(String apkUrl, {String currentVersion = '1.0.0'}) async {
+  Future<bool> downloadAndInstallUpdate(
+    String apkUrl, {
+    String currentVersion = '1.0.0',
+    String? versionLabel,
+  }) async {
     try {
       final result = await _channel.invokeMethod<bool>('downloadAndInstallUpdate', {
         'url': apkUrl,
         'currentVersion': currentVersion,
+        'version': versionLabel ?? currentVersion,
       });
       return result ?? false;
     } on PlatformException {
       return false;
     } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Clears a finished download when its target build is already installed.
+  Future<bool> clearUpdateStateIfInstalled(String installedLabel) async {
+    try {
+      return await _channel.invokeMethod<bool>('clearUpdateStateIfInstalled', {
+            'installedLabel': installedLabel,
+          }) ??
+          false;
+    } catch (_) {
       return false;
     }
   }

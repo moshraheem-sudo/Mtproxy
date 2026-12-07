@@ -1,0 +1,44 @@
+MIT License
+
+Copyright (c) 2026 moshraheem-sudo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Third-party notices
+===================
+
+TeleProxy is built with open-source software. This project's own source code is
+licensed under the MIT License above. Third-party components remain under their
+respective licenses and copyright holders:
+
+- Flutter and the Dart SDK — BSD-3-Clause, Copyright the Dart project authors / Google LLC.
+- AndroidX libraries (core-ktx, work-runtime-ktx, package installer and lifecycle APIs) — Apache License 2.0, Copyright The Android Open Source Project.
+- Kotlin standard library — Apache License 2.0, Copyright JetBrains s.r.o. and Kotlin contributors.
+- cupertino_icons — MIT License, Copyright Flutter authors.
+- http — BSD-3-Clause, Copyright the Dart project authors.
+- sqflite — BSD-2-Clause, Copyright Tekartik.
+- path, path_provider — BSD-3-Clause, Copyright the Dart project authors / Flutter team.
+- shared_preferences — BSD-3-Clause, Copyright the Flutter team.
+- qr_flutter — BSD-3-Clause, Copyright Luke Freeman.
+- share_plus — BSD-3-Clause, Copyright Flutter Community.
+- url_launcher — BSD-3-Clause, Copyright the Flutter team.
+- package_info_plus — BSD-3-Clause, Copyright Flutter Community.
+
+Full license texts for these packages are distributed with their sources and are
+available from https://pub.dev and the Android Open Source Project.

@@ -327,6 +327,29 @@ void main() {
       expect(controller.updateStatus, AppUpdateStatus.downloading);
     });
 
+    test('ready download for the installed build is not installable', () async {
+      final fetcher = _QueuedUpdateFetcher([
+        () async => const AppUpdateInfo(
+          latestVersion: '2.0.1',
+          latestBuildNumber: 20002,
+          isUpdateAvailable: true,
+          checkSucceeded: true,
+          apkAssetUrl: 'https://github.com/moshraheem-sudo/Mtproxy/app.apk',
+        ),
+      ]);
+      final controller = _TestController(
+        fetcher,
+        forcedDownloadStatus: 'ready',
+        forcedFileExists: true,
+        forcedUpdateLabel: '2.0.0+20000',
+      );
+      addTearDown(controller.dispose);
+
+      await controller.checkForUpdates();
+
+      expect(controller.canInstallDownloadedUpdate, isFalse);
+    });
+
     testWidgets(
       'persisted download failure is not labeled as update-check failure',
       (WidgetTester tester) async {
@@ -405,6 +428,8 @@ class _TestController extends TeleProxyController {
     AppUpdateFetcher fetcher, {
     NativeBridge? nativeBridge,
     this.forcedDownloadStatus,
+    this.forcedFileExists,
+    this.forcedUpdateLabel,
   }) : super(
          db: _EmptyProxyDatabase(),
          updateFetcher: fetcher,
@@ -412,9 +437,18 @@ class _TestController extends TeleProxyController {
        );
 
   final String? forcedDownloadStatus;
+  final bool? forcedFileExists;
+  final String? forcedUpdateLabel;
 
   @override
   String get downloadStatus => forcedDownloadStatus ?? super.downloadStatus;
+
+  @override
+  bool get downloadedFileExists => forcedFileExists ?? super.downloadedFileExists;
+
+  @override
+  String? get downloadedUpdateLabel =>
+      forcedUpdateLabel ?? super.downloadedUpdateLabel;
 
   @override
   Future<void> syncNow() async {}
@@ -441,5 +475,9 @@ class _FakeNativeBridge extends NativeBridge {
   Future<bool> downloadAndInstallUpdate(
     String apkUrl, {
     String currentVersion = '1.0.0',
+    String? versionLabel,
   }) async => true;
+
+  @override
+  Future<bool> clearUpdateStateIfInstalled(String installedLabel) async => true;
 }

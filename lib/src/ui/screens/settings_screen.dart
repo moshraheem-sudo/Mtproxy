@@ -499,8 +499,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                         ],
                       ),
-                    ] else if (controller.downloadStatus == 'ready' &&
-                        controller.downloadedFileExists) ...[
+                    ] else if (controller.canInstallDownloadedUpdate) ...[
                       Text(
                         strings.updateReadyLabel,
                         textAlign: TextAlign.center,
@@ -534,6 +533,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                             label: Text(strings.openDownloadFolderBtn),
                           ),
                         ],
+                      ),
+                    ] else if (controller.downloadStatus == 'ready' &&
+                        !controller.canInstallDownloadedUpdate) ...[
+                      Text(
+                        strings.upToDateText,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ] else if (controller.downloadStatus == 'error') ...[
                       Text(

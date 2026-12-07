@@ -69,6 +69,7 @@ class TeleProxyController extends ChangeNotifier {
   int _downloadedBytes = 0;
   int _totalBytes = 0;
   String? _downloadError;
+  String? _downloadedUpdateLabel;
   StreamSubscription<Map<dynamic, dynamic>>? _updateProgressSub;
   SmartConnectPhase _smartPhase = SmartConnectPhase.ready;
   bool _smartCancelled = false;
@@ -127,9 +128,18 @@ class TeleProxyController extends ChangeNotifier {
   bool get canInstallPackages => _canInstallPackages;
   bool get downloadedFileExists => _downloadedFileExists;
   String get downloadStatus => _downloadStatus;
+  String? get downloadedUpdateLabel => _downloadedUpdateLabel;
   int get downloadedBytes => _downloadedBytes;
   int get totalBytes => _totalBytes;
   String? get downloadError => _downloadError;
+
+  /// True only when a verified APK for a newer build is ready to install.
+  bool get canInstallDownloadedUpdate {
+    final label = _downloadedUpdateLabel;
+    if (_downloadStatus != 'ready' || !_downloadedFileExists) return false;
+    if (label == null) return true;
+    return _compareLabelToInstalled(label) > 0;
+  }
   SmartConnectPhase get smartPhase => _smartPhase;
   String? get preferredTelegramPackage => _preferredTelegramPackage;
   ProxyEntity? get fastestFreshProxy =>
@@ -214,10 +224,18 @@ class TeleProxyController extends ChangeNotifier {
         _downloadedBytes = (dlState['downloadedBytes'] as int?) ?? 0;
         _totalBytes = (dlState['totalBytes'] as int?) ?? 0;
         _downloadedFileExists = (dlState['fileExists'] as bool?) ?? false;
+        final version = dlState['version']?.toString();
+        if (version != null && version.trim().isNotEmpty) {
+          _downloadedUpdateLabel = version.trim();
+        }
       }
       final info = await PackageInfo.fromPlatform();
       _appVersion = info.version.isNotEmpty ? info.version : '1.0.0';
       _appBuildNumber = info.buildNumber.isNotEmpty ? info.buildNumber : '0';
+      if (_downloadedUpdateLabel != null &&
+          _compareLabelToInstalled(_downloadedUpdateLabel!) <= 0) {
+        await _discardDownloadedUpdate();
+      }
       notifyListeners();
     } catch (_) {}
 
@@ -563,6 +581,11 @@ class TeleProxyController extends ChangeNotifier {
         _updateStatus = result.isUpdateAvailable
             ? AppUpdateStatus.updateAvailable
             : AppUpdateStatus.upToDate;
+        if (!result.isUpdateAvailable &&
+            _downloadedUpdateLabel != null &&
+            _compareLabelToInstalled(_downloadedUpdateLabel!) <= 0) {
+          await _discardDownloadedUpdate();
+        }
         _lastSuccessfulUpdateCheckAt = checkedAt;
         try {
           await _settings.setLastSuccessfulUpdateCheckMs(
@@ -653,8 +676,48 @@ class TeleProxyController extends ChangeNotifier {
 
   Future<bool> openDownloadFolder() => _nativeBridge.openDownloadFolder();
 
-  Future<bool> installDownloadedApk() =>
-      _nativeBridge.installDownloadedApk(currentVersion: _appVersion);
+  Future<bool> installDownloadedApk() async {
+    if (!canInstallDownloadedUpdate) return false;
+    if (!_canInstallPackages) {
+      await requestInstallPermission();
+      if (!_canInstallPackages) return false;
+    }
+    return _nativeBridge.installDownloadedApk(currentVersion: _appVersion);
+  }
+
+  String get installedVersionLabel => '$_appVersion+$_appBuildNumber';
+
+  String? _labelFor(AppUpdateInfo? info) {
+    if (info == null) return null;
+    final version = info.latestVersion.trim();
+    if (version.isEmpty) return null;
+    final build = info.latestBuildNumber;
+    return build == null ? version : '$version+$build';
+  }
+
+  int _compareLabelToInstalled(String label) {
+    final trimmed = label.trim();
+    final name = trimmed.split('+').first;
+    final build = trimmed.contains('+') ? trimmed.split('+')[1] : '0';
+    return AppUpdateFetcher.compareVersionAndBuild(
+      name,
+      build,
+      _appVersion,
+      _appBuildNumber,
+    );
+  }
+
+  Future<void> _discardDownloadedUpdate() async {
+    await _nativeBridge.clearUpdateStateIfInstalled(
+      _downloadedUpdateLabel ?? installedVersionLabel,
+    );
+    _downloadStatus = 'idle';
+    _downloadedBytes = 0;
+    _totalBytes = 0;
+    _downloadedFileExists = false;
+    _downloadError = null;
+    _downloadedUpdateLabel = null;
+  }
 
   void _attachProgressStream() {
     _updateProgressSub ??= _nativeBridge.updateProgressStream.listen((event) {
@@ -676,17 +739,21 @@ class TeleProxyController extends ChangeNotifier {
         ? _availableUpdate?.apkAssetUrl
         : null;
     if (url == null) return false;
+    final targetLabel =
+        _labelFor(_availableUpdate) ?? '$_appVersion+$_appBuildNumber';
     _downloadStatus = 'downloading';
     _downloadedBytes = 0;
     _totalBytes = 0;
     _downloadError = null;
     _downloadedFileExists = false;
+    _downloadedUpdateLabel = targetLabel;
     notifyListeners();
 
     _attachProgressStream();
     return _nativeBridge.downloadAndInstallUpdate(
       url,
       currentVersion: _appVersion,
+      versionLabel: targetLabel,
     );
   }
 
