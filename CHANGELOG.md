@@ -7,6 +7,7 @@
 - Provide Download, Later, Cancel, Retry and Install actions; the verified APK always opens Android's official installer.
 - Show the installed and available `version+build` and translate every update error into Arabic and English.
 - Verify the published APK size and SHA-256 when the feed provides them, discard stale downloads for superseded builds, and send at most one notification per new version.
+- Never offer an install for an unknown or already-installed build; the ready state is cleared after a successful update so the card cannot contradict the up-to-date status.
 - Check for updates on launch, periodically while enabled, and on app resume; keep the fixed latest-production-release source on GitHub and refresh `version.json` from the verified APK during publishing.
 
 ## 2.0.1 (20002)

@@ -396,6 +396,17 @@ void main() {
       expect(ar.updateErrorText('apk_signature_mismatch'), contains('توقيع'));
     });
 
+    test('ready download without a target label is never installable', () {
+      final controller = _TestController(
+        _QueuedUpdateFetcher([]),
+        forcedDownloadStatus: 'ready',
+        forcedFileExists: true,
+      );
+      addTearDown(controller.dispose);
+
+      expect(controller.canInstallDownloadedUpdate, isFalse);
+    });
+
     test('ready download for the installed build is not installable', () async {
       final fetcher = _QueuedUpdateFetcher([
         () async => const AppUpdateInfo(

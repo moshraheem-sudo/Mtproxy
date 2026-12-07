@@ -224,7 +224,15 @@ object AppUpdateDownloader {
         }
         return when (val check = SecurityGuard.verifyDownloadedUpdateApk(context, apkFile, currentVersion)) {
             is ApkVerificationResult.Invalid -> {
-                emitProgress("error", apkFile.length(), apkFile.length(), check.reasonKey)
+                if (check.reasonKey == "apk_already_installed" ||
+                    check.reasonKey == "apk_downgrade_blocked"
+                ) {
+                    // The stored file can never install: drop it instead of
+                    // leaving a contradictory "ready" state behind.
+                    cancelDownload(context)
+                } else {
+                    emitProgress("error", apkFile.length(), apkFile.length(), check.reasonKey)
+                }
                 false
             }
             ApkVerificationResult.Valid -> {

@@ -3,6 +3,6 @@
     "buildNumber":  "20003",
     "apkUrl":  "https://github.com/moshraheem-sudo/Mtproxy/releases/download/2.0.1%2B20003/TeleProxy-2.0.1%2B20003.apk",
     "apkSize":  53130204,
-    "sha256":  "47d367f427dec732a6902a80df08eff4e562478675319e7ead810c532fcfc4fa",
-    "notes":  "Fixed false apk_downgrade_blocked errors: updates are verified by versionCode, so a higher build with the same version name installs normally. Added an automatic in-app update dialog with live progress and speed, full Arabic/English error messages, checksum and size verification, and duplicate-free update notifications. The update source remains the latest published GitHub release."
+    "sha256":  "f2d54371c9bc41d8417ff9c3de018396c14f73e4af601cccf29a591551276a02",
+    "notes":  "Fixed false apk_downgrade_blocked errors: updates are verified by versionCode, so a higher build with the same version name installs normally. Added an automatic in-app update dialog with live progress and speed, full Arabic/English error messages, checksum and size verification, and duplicate-free update notifications. Stale or unknown downloads are cleared so the update card never contradicts the up-to-date status."
 }

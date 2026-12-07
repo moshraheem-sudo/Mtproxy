@@ -160,11 +160,12 @@ class TeleProxyController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// True only when a verified APK for a newer build is ready to install.
+  /// True only when a verified APK for a known, newer build is ready.
   bool get canInstallDownloadedUpdate {
     final label = _downloadedUpdateLabel;
+    // Without a target label the file cannot be proven newer; never offer it.
+    if (label == null) return false;
     if (_downloadStatus != 'ready' || !_downloadedFileExists) return false;
-    if (label == null) return true;
     return _compareLabelToInstalled(label) > 0;
   }
   SmartConnectPhase get smartPhase => _smartPhase;
@@ -259,10 +260,14 @@ class TeleProxyController extends ChangeNotifier {
       final info = await PackageInfo.fromPlatform();
       _appVersion = info.version.isNotEmpty ? info.version : '1.0.0';
       _appBuildNumber = info.buildNumber.isNotEmpty ? info.buildNumber : '0';
-      if (_downloadedUpdateLabel != null &&
-          _compareLabelToInstalled(_downloadedUpdateLabel!) <= 0) {
-        await _discardDownloadedUpdate();
+      if (_downloadStatus == 'ready' || _downloadStatus == 'paused') {
+        final label = _downloadedUpdateLabel;
+        if (label == null || _compareLabelToInstalled(label) <= 0) {
+          await _discardDownloadedUpdate();
+        }
       }
+      // Listen before any install attempt so native errors reach the UI.
+      _attachProgressStream();
       notifyListeners();
     } catch (_) {}
 
@@ -634,8 +639,9 @@ class TeleProxyController extends ChangeNotifier {
             ? AppUpdateStatus.updateAvailable
             : AppUpdateStatus.upToDate;
         if (!result.isUpdateAvailable &&
-            _downloadedUpdateLabel != null &&
-            _compareLabelToInstalled(_downloadedUpdateLabel!) <= 0) {
+            (_downloadStatus != 'idle' ||
+                _downloadedFileExists ||
+                _downloadedUpdateLabel != null)) {
           await _discardDownloadedUpdate();
         }
         // A ready/paused download for an older target is stale once the
