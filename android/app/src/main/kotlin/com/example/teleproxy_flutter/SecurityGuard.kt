@@ -81,8 +81,13 @@ object SecurityGuard {
         } catch (_: Throwable) {
             return ApkVerificationResult.Invalid("installed_package_unavailable")
         }
-        if (archiveInfo.longVersionCode <= installedInfo.longVersionCode) {
+        // Android upgrades are decided by versionCode, never by versionName:
+        // a build can keep the same versionName (2.0.1) while raising the code.
+        if (archiveInfo.longVersionCode < installedInfo.longVersionCode) {
             return ApkVerificationResult.Invalid("apk_downgrade_blocked")
+        }
+        if (archiveInfo.longVersionCode == installedInfo.longVersionCode) {
+            return ApkVerificationResult.Invalid("apk_already_installed")
         }
         if ((archiveInfo.applicationInfo?.minSdkVersion ?: 0) > Build.VERSION.SDK_INT) {
             return ApkVerificationResult.Invalid("apk_android_version_unsupported")
@@ -100,11 +105,6 @@ object SecurityGuard {
             }
         } catch (_: Throwable) {
             return ApkVerificationResult.Invalid("apk_corrupt")
-        }
-
-        val archiveVersion = archiveInfo.versionName.orEmpty()
-        if (archiveVersion.isNotBlank() && compareSemVer(archiveVersion, currentVersionName) <= 0) {
-            return ApkVerificationResult.Invalid("apk_downgrade_blocked")
         }
 
         val installedDigests = getPackageSigningDigests(context, context.packageName)

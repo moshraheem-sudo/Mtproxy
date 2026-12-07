@@ -45,11 +45,20 @@ class MainActivity : FlutterActivity() {
                     val url = call.argument<String>("url") ?: ""
                     val currentVersion = call.argument<String>("currentVersion") ?: "1.0.0"
                     val targetVersion = call.argument<String>("version") ?: currentVersion
+                    val expectedSha256 = call.argument<String>("sha256")
                     if (url.isBlank()) {
                         result.success(false)
                     } else {
-                        result.success(AppUpdateDownloader.downloadAndInstall(this, url, targetVersion, currentVersion))
+                        result.success(
+                            AppUpdateDownloader.downloadAndInstall(
+                                this, url, targetVersion, currentVersion, expectedSha256
+                            )
+                        )
                     }
+                }
+                "notifyUpdateAvailable" -> {
+                    val versionLabel = call.argument<String>("version") ?: ""
+                    result.success(AppUpdateDownloader.notifyUpdateAvailable(this, versionLabel))
                 }
                 "clearUpdateStateIfInstalled" -> {
                     val installedLabel = call.argument<String>("installedLabel") ?: ""

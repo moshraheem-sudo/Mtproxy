@@ -1,5 +1,14 @@
 # Release Notes
 
+## 2.0.1 (20003)
+
+- Fix `apk_downgrade_blocked` at its root: downloaded updates are verified by Android `versionCode`, so a higher build that keeps the same version name (2.0.1 → 2.0.1) installs normally, while real downgrades remain blocked.
+- Add an automatic update dialog above the main screen when a newer release exists, with current/new version, size, release highlights, live progress, speed and percentage.
+- Provide Download, Later, Cancel, Retry and Install actions; the verified APK always opens Android's official installer.
+- Show the installed and available `version+build` and translate every update error into Arabic and English.
+- Verify the published APK size and SHA-256 when the feed provides them, discard stale downloads for superseded builds, and send at most one notification per new version.
+- Check for updates on launch, periodically while enabled, and on app resume; keep the fixed latest-production-release source on GitHub and refresh `version.json` from the verified APK during publishing.
+
 ## 2.0.1 (20002)
 
 - Fix the Install Update button: the downloaded APK is verified, then Android's official package installer opens immediately without freezing the app.

@@ -3,6 +3,7 @@ package com.example.teleproxy_flutter
 import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -14,12 +15,14 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.EventChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -150,7 +153,38 @@ object AppUpdateDownloader {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val url = prefs.getString("url", null) ?: return false
         val version = prefs.getString("version", currentVersion) ?: currentVersion
-        return downloadApk(context, url, version, currentVersion, isResume = true)
+        val expectedSha256 = prefs.getString("sha256", null)
+        return downloadApk(context, url, version, currentVersion, isResume = true, expectedSha256 = expectedSha256)
+    }
+
+    /** Posts one system notification per newly detected update (no repeats). */
+    fun notifyUpdateAvailable(context: Context, versionLabel: String): Boolean {
+        if (versionLabel.isBlank()) return false
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getString("notifiedVersion", null) == versionLabel) return false
+        createChannel(context)
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val pendingIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                context,
+                0,
+                it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("TeleProxy $versionLabel")
+            .setContentText("A new TeleProxy update is available")
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .apply { if (pendingIntent != null) setContentIntent(pendingIntent) }
+            .build()
+        val id = 3000 + (versionLabel.hashCode() and 0x0FFF)
+        NotificationManagerCompat.from(context).notify(id, notification)
+        prefs.edit().putString("notifiedVersion", versionLabel).apply()
+        return true
     }
 
     fun openDownloadFolder(context: Context): Boolean {
@@ -183,9 +217,14 @@ object AppUpdateDownloader {
             emitProgress("ready", apkFile.length(), apkFile.length(), "install_permission_required")
             return false
         }
-        return when (SecurityGuard.verifyDownloadedUpdateApk(context, apkFile, currentVersion)) {
+        val expectedSha256 = prefs.getString("sha256", null)
+        if (!expectedSha256.isNullOrBlank() && !sha256Matches(apkFile, expectedSha256)) {
+            emitProgress("error", apkFile.length(), apkFile.length(), "apk_hash_mismatch")
+            return false
+        }
+        return when (val check = SecurityGuard.verifyDownloadedUpdateApk(context, apkFile, currentVersion)) {
             is ApkVerificationResult.Invalid -> {
-                emitProgress("error", apkFile.length(), apkFile.length(), "apk_verification_failed")
+                emitProgress("error", apkFile.length(), apkFile.length(), check.reasonKey)
                 false
             }
             ApkVerificationResult.Valid -> {
@@ -199,9 +238,13 @@ object AppUpdateDownloader {
         context: Context,
         apkUrl: String,
         targetVersion: String,
-        currentVersion: String
+        currentVersion: String,
+        expectedSha256: String? = null
     ): Boolean {
-        return downloadApk(context, apkUrl, targetVersion, currentVersion, isResume = false)
+        return downloadApk(
+            context, apkUrl, targetVersion, currentVersion,
+            isResume = false, expectedSha256 = expectedSha256
+        )
     }
 
     fun downloadApk(
@@ -209,7 +252,8 @@ object AppUpdateDownloader {
         apkUrl: String,
         targetVersion: String,
         currentVersion: String,
-        isResume: Boolean
+        isResume: Boolean,
+        expectedSha256: String? = null
     ): Boolean {
         if (!SecurityGuard.isTrustedHttpsUrl(apkUrl)) {
             emitProgress("error", 0L, 0L, "untrusted_source")
@@ -233,6 +277,15 @@ object AppUpdateDownloader {
         if (!isResume) {
             tempFile.delete()
             targetFile.delete()
+            // Drop APKs left from older versions so no stale file can be installed.
+            updatesDir.listFiles()?.forEach { file ->
+                if (file.absolutePath != tempFile.absolutePath &&
+                    file.absolutePath != targetFile.absolutePath &&
+                    (file.name.endsWith(".apk") || file.name.endsWith(".apk.part"))
+                ) {
+                    runCatching { file.delete() }
+                }
+            }
             prefs.edit()
                 .putString("url", apkUrl)
                 .putString("version", targetVersion)
@@ -243,7 +296,12 @@ object AppUpdateDownloader {
                 .remove("etag")
                 .remove("localPath")
                 .remove("publishedUri")
-                .apply()
+                .remove("sha256")
+                .apply {
+                    if (!expectedSha256.isNullOrBlank()) {
+                        putString("sha256", expectedSha256.lowercase(Locale.US))
+                    }
+                }
         } else {
             prefs.edit().putString("status", "downloading").apply()
         }
@@ -338,6 +396,15 @@ object AppUpdateDownloader {
 
                 if (targetFile.exists()) targetFile.delete()
                 tempFile.renameTo(targetFile)
+
+                val requiredSha256 = prefs.getString("sha256", null)
+                if (!requiredSha256.isNullOrBlank() && !sha256Matches(targetFile, requiredSha256)) {
+                    targetFile.delete()
+                    prefs.edit().putString("status", "error").remove("localPath").apply()
+                    emitProgress("error", downloaded, totalBytes, "apk_hash_mismatch")
+                    updateNotification(context, "Update Rejected", "apk_hash_mismatch", 0, false)
+                    return@thread
+                }
 
                 when (val check = SecurityGuard.verifyDownloadedUpdateApk(context, targetFile, currentVersion)) {
                     is ApkVerificationResult.Invalid -> {
@@ -462,5 +529,23 @@ object AppUpdateDownloader {
     private fun formatMb(bytes: Long): String {
         val mb = bytes.toDouble() / (1024.0 * 1024.0)
         return String.format(Locale.US, "%.2f MB", mb)
+    }
+
+    private fun sha256Matches(file: File, expected: String): Boolean {
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            actual.equals(expected.trim(), ignoreCase = true)
+        } catch (_: Throwable) {
+            false
+        }
     }
 }

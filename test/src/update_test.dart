@@ -174,6 +174,39 @@ void main() {
       },
     );
 
+    test('release asset exposes published size and sha256 digest', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode([
+            {
+              'tag_name': '2.0.1+20003',
+              'draft': false,
+              'prerelease': false,
+              'assets': [
+                {
+                  'name': 'TeleProxy-2.0.1+20003.apk',
+                  'size': 53100000,
+                  'digest': 'sha256:${'a' * 64}',
+                  'browser_download_url':
+                      'https://github.com/moshraheem-sudo/Mtproxy/releases/download/2.0.1%2B20003/TeleProxy-2.0.1%2B20003.apk',
+                },
+              ],
+            },
+          ]),
+          200,
+        ),
+      );
+      final info = await AppUpdateFetcher(client: client).checkLatestRelease(
+        currentVersion: '2.0.1',
+        currentBuildNumber: '20002',
+      );
+
+      expect(info.isUpdateAvailable, isTrue);
+      expect(info.latestBuildNumber, 20003);
+      expect(info.apkSizeBytes, 53100000);
+      expect(info.apkSha256, 'a' * 64);
+    });
+
     test('valid version.json fallback handles a newer named version', () async {
       final client = MockClient((request) async {
         if (request.url.toString() == AppUpdateFetcher.releasesApiUrl) {
@@ -184,6 +217,8 @@ void main() {
             'version': '2.1.0',
             'buildNumber': 21000,
             'apkUrl': 'https://github.com/moshraheem-sudo/Mtproxy/app.apk',
+            'apkSize': 52000000,
+            'sha256': 'b' * 64,
           }),
           200,
         );
@@ -196,6 +231,8 @@ void main() {
       expect(info.checkSucceeded, isTrue);
       expect(info.isUpdateAvailable, isTrue);
       expect(info.latestBuildNumber, 21000);
+      expect(info.apkSizeBytes, 52000000);
+      expect(info.apkSha256, 'b' * 64);
     });
 
     test(
@@ -325,6 +362,38 @@ void main() {
       expect(controller.updateStatus, AppUpdateStatus.updateAvailable);
       expect(await controller.downloadUpdate(), isTrue);
       expect(controller.updateStatus, AppUpdateStatus.downloading);
+    });
+
+    test('update prompt shows once and is dismissed for that build', () async {
+      final fetcher = _QueuedUpdateFetcher([
+        () async => const AppUpdateInfo(
+          latestVersion: '2.0.1',
+          latestBuildNumber: 20003,
+          isUpdateAvailable: true,
+          checkSucceeded: true,
+          apkAssetUrl: 'https://github.com/moshraheem-sudo/Mtproxy/app.apk',
+        ),
+      ]);
+      final controller = _TestController(fetcher);
+      addTearDown(controller.dispose);
+
+      expect(controller.shouldPromptForUpdate, isFalse);
+      await controller.checkForUpdates();
+      expect(controller.latestUpdateLabel, '2.0.1+20003');
+      expect(controller.shouldPromptForUpdate, isTrue);
+
+      controller.dismissUpdatePrompt();
+      expect(controller.shouldPromptForUpdate, isFalse);
+    });
+
+    test('native error keys are translated, never shown raw', () {
+      final ar = AppStrings.of(AppLanguage.arabic);
+      final en = AppStrings.of(AppLanguage.english);
+      expect(ar.updateErrorText('apk_downgrade_blocked'), isNot(contains('apk_')));
+      expect(ar.updateErrorText('apk_already_installed'), contains('مثبت'));
+      expect(ar.updateErrorText('http_404'), contains('404'));
+      expect(en.updateErrorText('apk_hash_mismatch'), contains('checksum'));
+      expect(ar.updateErrorText('apk_signature_mismatch'), contains('توقيع'));
     });
 
     test('ready download for the installed build is not installable', () async {
@@ -476,7 +545,11 @@ class _FakeNativeBridge extends NativeBridge {
     String apkUrl, {
     String currentVersion = '1.0.0',
     String? versionLabel,
+    String? expectedSha256,
   }) async => true;
+
+  @override
+  Future<bool> notifyUpdateAvailable(String versionLabel) async => true;
 
   @override
   Future<bool> clearUpdateStateIfInstalled(String installedLabel) async => true;

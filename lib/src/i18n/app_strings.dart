@@ -219,4 +219,104 @@ class AppStrings {
       isArabic ? 'التحديث جاهز للتثبيت' : 'Update verified and ready';
   String get installPermissionBtn =>
       isArabic ? 'منح صلاحية التثبيت' : 'Grant Install Permission';
+
+  // Update dialog & labels
+  String get updateDialogTitle =>
+      isArabic ? 'تحديث التطبيق متوفر' : 'App Update Available';
+  String installedVersionLine(String version, String build) => isArabic
+      ? 'الإصدار الحالي: $version ($build)'
+      : 'Current version: $version ($build)';
+  String newVersionLine(String version, String build) => isArabic
+      ? 'الإصدار الجديد: $version ($build)'
+      : 'New version: $version ($build)';
+  String updateSizeLabel(String size) =>
+      isArabic ? 'حجم التحديث: $size' : 'Update size: $size';
+  String get updateWhatsNewLabel => isArabic ? 'أهم التغييرات' : "What's new";
+  String get laterBtn => isArabic ? 'لاحقاً' : 'Later';
+  String downloadSpeedLabel(String speed) =>
+      isArabic ? 'السرعة: $speed' : 'Speed: $speed';
+
+  /// Translates every native/network update error key to the active language.
+  String updateErrorText(String? raw) {
+    final key = raw?.trim() ?? '';
+    if (key.isEmpty) return downloadFailedText;
+    final lower = key.toLowerCase();
+    if (lower.contains('no trusted apk')) return downloadUnavailableText;
+    if (lower.startsWith('http_')) {
+      final code = key.substring(5);
+      return isArabic
+          ? 'تعذر تنزيل التحديث (رمز HTTP $code)'
+          : 'Update download failed (HTTP $code)';
+    }
+    if (lower.contains('releases http') ||
+        lower.contains('version.json') ||
+        lower.contains('request failed') ||
+        lower.contains('socket') ||
+        lower.contains('timeout') ||
+        lower.contains('offline') ||
+        lower.contains('network')) {
+      return updateCheckFailedText;
+    }
+    switch (key) {
+      case 'apk_already_installed':
+        return isArabic
+            ? 'هذا البناء مثبت بالفعل على الجهاز'
+            : 'This build is already installed';
+      case 'apk_downgrade_blocked':
+        return isArabic
+            ? 'لا يمكن تثبيت إصدار أقدم من المثبت حالياً'
+            : 'Downgrading below the installed build is blocked';
+      case 'apk_corrupt':
+        return isArabic
+            ? 'ملف التحديث تالف أو غير مكتمل'
+            : 'The update file is corrupt or incomplete';
+      case 'apk_package_mismatch':
+        return isArabic
+            ? 'ملف التحديث لا يخص هذا التطبيق'
+            : 'The update file belongs to another app';
+      case 'apk_signature_mismatch':
+        return isArabic
+            ? 'توقيع ملف التحديث لا يطابق توقيع التطبيق'
+            : 'Update signature does not match the installed app';
+      case 'apk_hash_mismatch':
+        return isArabic
+            ? 'بصمة ملف التحديث لا تطابق البصمة المنشورة'
+            : 'Update checksum does not match the published checksum';
+      case 'apk_abi_unsupported':
+        return isArabic
+            ? 'ملف التحديث لا يدعم معمارية هذا الجهاز'
+            : 'The update does not support this device architecture';
+      case 'apk_android_version_unsupported':
+        return isArabic
+            ? 'يتطلب التحديث إصدار أندرويد أحدث'
+            : 'The update requires a newer Android version';
+      case 'installed_package_unavailable':
+        return isArabic
+            ? 'تعذر قراءة بيانات التطبيق المثبت'
+            : 'Could not read the installed app details';
+      case 'untrusted_source':
+        return isArabic
+            ? 'مصدر التنزيل غير موثوق'
+            : 'The download source is not trusted';
+      case 'apk_missing':
+        return isArabic
+            ? 'ملف التحديث غير موجود، أعد التنزيل'
+            : 'The update file is missing; download it again';
+      case 'installer_unavailable':
+        return isArabic
+            ? 'تعذر فتح مثبت أندرويد'
+            : 'Could not open the Android installer';
+      case 'install_permission_required':
+        return isArabic
+            ? 'يجب السماح بتثبيت التطبيقات من هذا المصدر'
+            : 'Allow installing apps from this source first';
+      case 'download_failed':
+      case 'download_error':
+        return downloadFailedText;
+      default:
+        return isArabic
+            ? 'تعذر إكمال عملية التحديث ($key)'
+            : 'Could not complete the update ($key)';
+    }
+  }
 }

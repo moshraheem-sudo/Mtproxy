@@ -46,7 +46,11 @@ class _SettingsScreenState extends State<SettingsScreen>
       AppUpdateStatus.checking => strings.checkingUpdatesText,
       AppUpdateStatus.upToDate => strings.upToDateText,
       AppUpdateStatus.updateAvailable => strings.updateAvailableText(
-        update?.latestVersion ?? controller.appVersion,
+        update == null
+            ? controller.appVersion
+            : update.latestBuildNumber == null
+            ? update.latestVersion
+            : '${update.latestVersion}+${update.latestBuildNumber}',
       ),
       AppUpdateStatus.error => strings.updateCheckFailedText,
       AppUpdateStatus.downloading => strings.downloadingUpdateLabel,
@@ -371,7 +375,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      strings.currentVersionLabel(controller.appVersion),
+                      strings.installedVersionLine(
+                        controller.appVersion,
+                        controller.appBuildNumber,
+                      ),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontFamily: 'JetBrainsMono',
@@ -418,7 +425,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     if (updateStatus == AppUpdateStatus.error) ...[
                       const SizedBox(height: 4),
                       Text(
-                        update?.errorMessage ?? strings.updateCheckFailedText,
+                        strings.updateErrorText(update?.errorMessage),
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.error,
@@ -471,6 +478,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                           fontSize: 12,
                         ),
                       ),
+                      if (controller.downloadSpeedBytesPerSecond > 0)
+                        Text(
+                          strings.downloadSpeedLabel(
+                            '${(controller.downloadSpeedBytesPerSecond / (1024 * 1024)).toStringAsFixed(2)} MB/s',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall,
+                        ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,
@@ -545,7 +560,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ),
                     ] else if (controller.downloadStatus == 'error') ...[
                       Text(
-                        controller.downloadError ?? strings.downloadFailedText,
+                        strings.updateErrorText(controller.downloadError),
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: Colors.red,

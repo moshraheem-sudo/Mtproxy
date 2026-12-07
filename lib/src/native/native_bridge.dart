@@ -81,17 +81,31 @@ class NativeBridge {
     String apkUrl, {
     String currentVersion = '1.0.0',
     String? versionLabel,
+    String? expectedSha256,
   }) async {
     try {
       final result = await _channel.invokeMethod<bool>('downloadAndInstallUpdate', {
         'url': apkUrl,
         'currentVersion': currentVersion,
         'version': versionLabel ?? currentVersion,
+        'sha256': expectedSha256,
       });
       return result ?? false;
     } on PlatformException {
       return false;
     } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Posts a single system notification for a newly detected update.
+  Future<bool> notifyUpdateAvailable(String versionLabel) async {
+    try {
+      return await _channel.invokeMethod<bool>('notifyUpdateAvailable', {
+            'version': versionLabel,
+          }) ??
+          false;
+    } catch (_) {
       return false;
     }
   }

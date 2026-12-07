@@ -7,6 +7,7 @@ import 'src/theme/app_theme.dart';
 import 'src/ui/screens/home_screen.dart';
 import 'src/ui/screens/proxies_screen.dart';
 import 'src/ui/screens/settings_screen.dart';
+import 'src/ui/widgets/update_dialog.dart';
 import 'src/ui/widgets/wave_background.dart';
 
 void main() {
@@ -23,19 +24,59 @@ class TeleProxyApp extends StatefulWidget {
   State<TeleProxyApp> createState() => _TeleProxyAppState();
 }
 
-class _TeleProxyAppState extends State<TeleProxyApp> {
+class _TeleProxyAppState extends State<TeleProxyApp>
+    with WidgetsBindingObserver {
   late final TeleProxyController _controller;
   late final PageController _pageController;
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   int _selectedIndex = 0;
+  bool _updateDialogOpen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = widget.controller ?? TeleProxyController();
     _pageController = PageController(initialPage: _selectedIndex);
+    _controller.addListener(_scheduleUpdateDialog);
     if (widget.controller == null) {
       _controller.initialize();
     }
+    _scheduleUpdateDialog();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _controller.checkForUpdatesIfStale();
+      _scheduleUpdateDialog();
+    }
+  }
+
+  /// Shows the update dialog above the main screen once per detected version.
+  void _scheduleUpdateDialog() {
+    if (_updateDialogOpen || !_controller.shouldPromptForUpdate) return;
+    if (_navigatorKey.currentContext == null) return;
+    _updateDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !_controller.shouldPromptForUpdate) {
+        _updateDialogOpen = false;
+        return;
+      }
+      final strings = AppStrings.of(_controller.language);
+      await showDialog<void>(
+        context: _navigatorKey.currentContext!,
+        barrierDismissible: true,
+        builder: (_) => UpdateDialog(
+          controller: _controller,
+          strings: strings,
+        ),
+      );
+      _updateDialogOpen = false;
+      if (_controller.shouldPromptForUpdate) {
+        _controller.dismissUpdatePrompt();
+      }
+    });
   }
 
   bool _precached = false;
@@ -52,6 +93,8 @@ class _TeleProxyAppState extends State<TeleProxyApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller.removeListener(_scheduleUpdateDialog);
     _pageController.dispose();
     super.dispose();
   }
@@ -80,6 +123,7 @@ class _TeleProxyAppState extends State<TeleProxyApp> {
         return MaterialApp(
           title: strings.appName,
           debugShowCheckedModeBanner: false,
+          navigatorKey: _navigatorKey,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: themeMode,

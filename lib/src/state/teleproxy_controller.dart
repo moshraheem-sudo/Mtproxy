@@ -70,6 +70,11 @@ class TeleProxyController extends ChangeNotifier {
   int _totalBytes = 0;
   String? _downloadError;
   String? _downloadedUpdateLabel;
+  int _downloadSpeedBytesPerSecond = 0;
+  int _lastSpeedSampleBytes = 0;
+  int _lastSpeedSampleMs = 0;
+  Timer? _updateCheckTimer;
+  String? _dismissedUpdateLabel;
   StreamSubscription<Map<dynamic, dynamic>>? _updateProgressSub;
   SmartConnectPhase _smartPhase = SmartConnectPhase.ready;
   bool _smartCancelled = false;
@@ -132,6 +137,28 @@ class TeleProxyController extends ChangeNotifier {
   int get downloadedBytes => _downloadedBytes;
   int get totalBytes => _totalBytes;
   String? get downloadError => _downloadError;
+  int get downloadSpeedBytesPerSecond => _downloadSpeedBytesPerSecond;
+  double? get downloadProgressFraction =>
+      _totalBytes > 0 ? (_downloadedBytes / _totalBytes).clamp(0.0, 1.0) : null;
+
+  /// `version+build` of the newest published release, when known.
+  String? get latestUpdateLabel => _labelFor(_availableUpdate);
+
+  /// True when the automatic update dialog should be on screen.
+  bool get shouldPromptForUpdate {
+    if (_availableUpdate?.isUpdateAvailable != true) return false;
+    final label = latestUpdateLabel;
+    if (label == null || label == _dismissedUpdateLabel) return false;
+    if (_downloadStatus == 'ready' && !canInstallDownloadedUpdate) return false;
+    return true;
+  }
+
+  /// "Later": hides the dialog until the next detected version or app launch.
+  void dismissUpdatePrompt() {
+    final label = latestUpdateLabel;
+    if (label != null) _dismissedUpdateLabel = label;
+    notifyListeners();
+  }
 
   /// True only when a verified APK for a newer build is ready to install.
   bool get canInstallDownloadedUpdate {
@@ -243,8 +270,33 @@ class TeleProxyController extends ChangeNotifier {
       unawaited(syncNow());
     }
     if (_autoUpdateCheck) {
+      _startUpdateCheckTimer();
       unawaited(checkForUpdates());
     }
+  }
+
+  void _startUpdateCheckTimer() {
+    _updateCheckTimer?.cancel();
+    if (!_autoUpdateCheck) return;
+    _updateCheckTimer = Timer.periodic(
+      const Duration(hours: 6),
+      (_) => unawaited(checkForUpdates()),
+    );
+  }
+
+  /// Re-checks on app resume only when the last attempt is older than [maxAge].
+  Future<void> checkForUpdatesIfStale({
+    Duration maxAge = const Duration(hours: 1),
+  }) async {
+    if (!_autoUpdateCheck || _isCheckingUpdates) return;
+    final last = _lastSuccessfulUpdateCheckAt;
+    final failed = _lastFailedUpdateAttemptAt;
+    final newest = [
+      ?last,
+      ?failed,
+    ].fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    if (newest != null && DateTime.now().difference(newest) < maxAge) return;
+    await checkForUpdates();
   }
 
   void _selectSmartActiveProxy({String? preferredId}) {
@@ -586,6 +638,19 @@ class TeleProxyController extends ChangeNotifier {
             _compareLabelToInstalled(_downloadedUpdateLabel!) <= 0) {
           await _discardDownloadedUpdate();
         }
+        // A ready/paused download for an older target is stale once the
+        // published version changes; drop it so only the current one installs.
+        final latest = _labelFor(result);
+        if (result.isUpdateAvailable &&
+            latest != null &&
+            (_downloadStatus == 'ready' || _downloadStatus == 'paused') &&
+            _downloadedUpdateLabel != null &&
+            _downloadedUpdateLabel != latest) {
+          await _discardDownloadedUpdate();
+        }
+        if (result.isUpdateAvailable && latest != null) {
+          unawaited(_nativeBridge.notifyUpdateAvailable(latest));
+        }
         _lastSuccessfulUpdateCheckAt = checkedAt;
         try {
           await _settings.setLastSuccessfulUpdateCheckMs(
@@ -630,6 +695,12 @@ class TeleProxyController extends ChangeNotifier {
 
   Future<void> setAutoUpdateCheck(bool enabled) async {
     _autoUpdateCheck = enabled;
+    if (enabled) {
+      _startUpdateCheckTimer();
+    } else {
+      _updateCheckTimer?.cancel();
+      _updateCheckTimer = null;
+    }
     notifyListeners();
     unawaited(_settings.setAutoUpdateCheck(enabled));
   }
@@ -658,6 +729,9 @@ class TeleProxyController extends ChangeNotifier {
     _downloadedBytes = 0;
     _totalBytes = 0;
     _downloadedFileExists = false;
+    _downloadedUpdateLabel = null;
+    _downloadError = null;
+    _downloadSpeedBytesPerSecond = 0;
     notifyListeners();
   }
 
@@ -708,15 +782,16 @@ class TeleProxyController extends ChangeNotifier {
   }
 
   Future<void> _discardDownloadedUpdate() async {
-    await _nativeBridge.clearUpdateStateIfInstalled(
-      _downloadedUpdateLabel ?? installedVersionLabel,
-    );
+    // Unconditional cleanup: also removes APKs left for an older target that
+    // the currently published release has already superseded.
+    await _nativeBridge.cancelUpdateDownload();
     _downloadStatus = 'idle';
     _downloadedBytes = 0;
     _totalBytes = 0;
     _downloadedFileExists = false;
     _downloadError = null;
     _downloadedUpdateLabel = null;
+    _downloadSpeedBytesPerSecond = 0;
   }
 
   void _attachProgressStream() {
@@ -725,10 +800,29 @@ class TeleProxyController extends ChangeNotifier {
       _downloadedBytes = (event['downloadedBytes'] as int?) ?? 0;
       _totalBytes = (event['totalBytes'] as int?) ?? 0;
       _downloadError = event['error']?.toString();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (_downloadStatus == 'downloading') {
+        final delta = _downloadedBytes - _lastSpeedSampleBytes;
+        final elapsed = now - _lastSpeedSampleMs;
+        if (_lastSpeedSampleMs > 0 && elapsed > 0 && delta >= 0) {
+          final instant = (delta * 1000 / elapsed).round();
+          _downloadSpeedBytesPerSecond =
+              _downloadSpeedBytesPerSecond == 0
+                  ? instant
+                  : ((_downloadSpeedBytesPerSecond * 2 + instant) / 3).round();
+        }
+        _lastSpeedSampleBytes = _downloadedBytes;
+        _lastSpeedSampleMs = now;
+      }
       if (_downloadStatus == 'ready') {
         _downloadedFileExists = true;
-      } else if (_downloadStatus == 'cancelled' || _downloadStatus == 'idle') {
+        _downloadSpeedBytesPerSecond = 0;
+      } else if (_downloadStatus == 'cancelled' ||
+          _downloadStatus == 'idle') {
         _downloadedFileExists = false;
+        _downloadSpeedBytesPerSecond = 0;
+      } else if (_downloadStatus == 'error' || _downloadStatus == 'paused') {
+        _downloadSpeedBytesPerSecond = 0;
       }
       notifyListeners();
     }, onError: (_) {});
@@ -747,6 +841,9 @@ class TeleProxyController extends ChangeNotifier {
     _downloadError = null;
     _downloadedFileExists = false;
     _downloadedUpdateLabel = targetLabel;
+    _downloadSpeedBytesPerSecond = 0;
+    _lastSpeedSampleBytes = 0;
+    _lastSpeedSampleMs = DateTime.now().millisecondsSinceEpoch;
     notifyListeners();
 
     _attachProgressStream();
@@ -754,11 +851,13 @@ class TeleProxyController extends ChangeNotifier {
       url,
       currentVersion: _appVersion,
       versionLabel: targetLabel,
+      expectedSha256: _availableUpdate?.apkSha256,
     );
   }
 
   @override
   void dispose() {
+    _updateCheckTimer?.cancel();
     _updateProgressSub?.cancel();
     super.dispose();
   }

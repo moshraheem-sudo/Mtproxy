@@ -34,9 +34,9 @@ TeleProxy تطبيق أندرويد لإدارة بروكسيات MTProto ورب
 | ![1](Image/1.jpg) | ![2](Image/2.jpg) | ![3](Image/3.jpg) |
 
 ### التنزيل
-أحدث إصدار موقّع: [TeleProxy 2.0.1 (20002)](https://github.com/moshraheem-sudo/Mtproxy/releases/latest)
+أحدث إصدار موقّع: [TeleProxy 2.0.1 (20003)](https://github.com/moshraheem-sudo/Mtproxy/releases/latest)
 
-- الملف: `TeleProxy-2.0.1+20002-release.apk`
+- الملف: `TeleProxy-2.0.1+20003.apk`
 - المتطلبات: أندرويد 7.0 (API 24) أو أحدث — المعماريات: arm64-v8a، armeabi-v7a، x86_64
 - التثبيت: نزّل ملف APK ثم اسمح بتثبيت التطبيقات من هذا المصدر عند الطلب.
 
@@ -70,9 +70,9 @@ TeleProxy is an Android app for managing MTProto proxies and opening them direct
 | ![1](Image/1.jpg) | ![2](Image/2.jpg) | ![3](Image/3.jpg) |
 
 ### Download
-Latest signed release: [TeleProxy 2.0.1 (20002)](https://github.com/moshraheem-sudo/Mtproxy/releases/latest)
+Latest signed release: [TeleProxy 2.0.1 (20003)](https://github.com/moshraheem-sudo/Mtproxy/releases/latest)
 
-- Asset: `TeleProxy-2.0.1+20002-release.apk`
+- Asset: `TeleProxy-2.0.1+20003.apk`
 - Requires Android 7.0 (API 24)+ — ABIs: arm64-v8a, armeabi-v7a, x86_64
 - Install the APK and allow installation from the source when prompted.
 

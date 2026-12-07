@@ -7,6 +7,8 @@ class AppUpdateInfo {
   final int? latestBuildNumber;
   final String? downloadUrl;
   final String? apkAssetUrl;
+  final int? apkSizeBytes;
+  final String? apkSha256;
   final String? releaseNotes;
   final bool isUpdateAvailable;
   final bool checkSucceeded;
@@ -17,11 +19,21 @@ class AppUpdateInfo {
     this.latestBuildNumber,
     this.downloadUrl,
     this.apkAssetUrl,
+    this.apkSizeBytes,
+    this.apkSha256,
     this.releaseNotes,
     this.isUpdateAvailable = false,
     this.checkSucceeded = false,
     this.errorMessage,
   });
+}
+
+class _ReleaseAsset {
+  final String url;
+  final int? sizeBytes;
+  final String? sha256;
+
+  const _ReleaseAsset(this.url, this.sizeBytes, this.sha256);
 }
 
 class _ParsedVersion {
@@ -78,8 +90,7 @@ class AppUpdateFetcher {
         final decoded = jsonDecode(response.body);
         if (decoded is List) {
           _ParsedVersion? latest;
-          String? latestTag;
-          String? latestApkUrl;
+          _ReleaseAsset? latestAsset;
           String? latestNotes;
 
           for (final item in decoded) {
@@ -93,23 +104,20 @@ class AppUpdateFetcher {
             if (parsed == null) continue;
             if (latest == null || _compareParsed(parsed, latest) > 0) {
               latest = parsed;
-              latestTag = tag;
-              latestApkUrl = _findTrustedApk(item['assets']);
+              latestAsset = _findTrustedApk(item['assets']);
               latestNotes = item['body']?.toString().trim();
             }
           }
 
           if (latest != null) {
             final comparison = _compareParsed(latest, current);
-            if (comparison < 0) {
-              return _failed(
-                currentVersion,
-                'Latest published release ($latestTag) is older than installed version',
-              );
-            }
+            // A published release older than the installed build is not an error:
+            // it simply means the installed build is already the newest.
             return _fromVersion(
               latest,
-              downloadUrl: latestApkUrl,
+              downloadUrl: latestAsset?.url,
+              sizeBytes: latestAsset?.sizeBytes,
+              sha256: latestAsset?.sha256,
               releaseNotes: latestNotes,
               comparison: comparison,
             );
@@ -163,6 +171,10 @@ class AppUpdateFetcher {
         return _fromVersion(
           remoteVersion,
           downloadUrl: _trustedUrl(decoded['apkUrl']?.toString()),
+          sizeBytes: int.tryParse(
+            (decoded['apkSize'] ?? decoded['apkSizeBytes'])?.toString() ?? '',
+          ),
+          sha256: _normalizeSha256(decoded['sha256']?.toString()),
           releaseNotes: decoded['notes']?.toString().trim(),
           comparison: comparison,
         );
@@ -180,6 +192,8 @@ class AppUpdateFetcher {
     required String? downloadUrl,
     required String? releaseNotes,
     required int comparison,
+    int? sizeBytes,
+    String? sha256,
   }) {
     final available = comparison > 0;
     return AppUpdateInfo(
@@ -188,6 +202,8 @@ class AppUpdateFetcher {
       isUpdateAvailable: available,
       downloadUrl: downloadUrl,
       apkAssetUrl: downloadUrl,
+      apkSizeBytes: sizeBytes,
+      apkSha256: sha256,
       releaseNotes: releaseNotes,
       checkSucceeded: true,
       errorMessage: available && downloadUrl == null
@@ -204,16 +220,30 @@ class AppUpdateFetcher {
         errorMessage: error,
       );
 
-  static String? _findTrustedApk(dynamic assets) {
+  static _ReleaseAsset? _findTrustedApk(dynamic assets) {
     if (assets is! List) return null;
     for (final asset in assets) {
       if (asset is! Map) continue;
       final name = asset['name']?.toString() ?? '';
       if (!name.toLowerCase().endsWith('.apk')) continue;
       final url = _trustedUrl(asset['browser_download_url']?.toString());
-      if (url != null) return url;
+      if (url == null) continue;
+      return _ReleaseAsset(
+        url,
+        int.tryParse(asset['size']?.toString() ?? ''),
+        _normalizeSha256(asset['digest']?.toString()),
+      );
     }
     return null;
+  }
+
+  /// GitHub asset digests look like `sha256:<hex>`; version.json stores hex.
+  static String? _normalizeSha256(String? value) {
+    final raw = value?.trim().toLowerCase() ?? '';
+    if (raw.isEmpty) return null;
+    final hex = raw.startsWith('sha256:') ? raw.substring(7) : raw;
+    final isHex = RegExp(r'^[0-9a-f]{64}$').hasMatch(hex);
+    return isHex ? hex : null;
   }
 
   static String? _trustedUrl(String? value) {
